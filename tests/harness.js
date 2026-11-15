@@ -44,7 +44,10 @@ const FIXTURES = {
 function fetchJSON(url) {
   if (url.includes("/overview")) return Promise.resolve(FIXTURES.overview);
   if (url.includes("/sessions?")) return Promise.resolve(FIXTURES.sessions);
-  if (url.includes("/messages?")) return Promise.resolve(FIXTURES.messages);
+  if (url.includes("/messages?")) {
+    const scope = (url.match(/[?&]scope=([^&]+)/) || [, "session"])[1];
+    return Promise.resolve(Object.assign({}, FIXTURES.messages, { scope }));
+  }
   return Promise.reject(new Error("unexpected url " + url));
 }
 
@@ -74,21 +77,37 @@ function report(label) {
   await React.act(async () => { root.render(React.createElement(Comp)); });
   await React.act(async () => { await new Promise(r => setTimeout(r, 30)); });
   report("fleet");
+  if (![...document.querySelectorAll("button")].some(b => b.textContent.includes("Refresh")))
+    problems.push("no Refresh button in fleet");
   const card = document.querySelector(".mc-card");
   if (!card) { console.log("NO CARD RENDERED", problems); process.exit(1); }
   await React.act(async () => { card.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true })); });
   await React.act(async () => { await new Promise(r => setTimeout(r, 30)); });
   report("profile");
+  if (![...document.querySelectorAll("button")].some(b => b.textContent.includes("Refresh")))
+    problems.push("no Refresh button in profile");
   const row = document.querySelector(".mc-sessrow");
   if (!row) { console.log("NO ROW RENDERED", problems); process.exit(1); }
   await React.act(async () => { row.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true })); });
   await React.act(async () => { await new Promise(r => setTimeout(r, 30)); });
   report("session");
+  if (![...document.querySelectorAll("button")].some(b => b.textContent.includes("Refresh")))
+    problems.push("no Refresh button in session");
+  // newest-first: fixture newest msg is the tool row (id 3, ts -298)
+  const firstRow = document.querySelector(".mc-trow .mc-role");
+  if (!firstRow || !/terminal/i.test(firstRow.textContent))
+    problems.push("timeline not newest-first, first role=" + (firstRow && firstRow.textContent));
+  // default scope must be full history (footer)
+  if (!document.querySelector(".mc-footer").textContent.includes("full history"))
+    problems.push("default scope is not full-history: " + document.querySelector(".mc-footer").textContent);
+  // English UI check
+  if (/[a-zA-Z]*á|ó|ü|Ű/.test(document.getElementById("root").textContent))
+    problems.push("hungarian text leaked: " + document.getElementById("root").textContent.slice(0, 120));
   // scope + window switching
   const btns = [...document.querySelectorAll(".mc-seg button")];
-  await React.act(async () => { btns.find(b => b.textContent.includes("teljes")).dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true })); });
+  await React.act(async () => { btns.find(b => b.textContent.trim() === "window only").dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true })); });
   await React.act(async () => { await new Promise(r => setTimeout(r, 30)); });
-  report("session/scope=session");
+  report("session/scope=window");
   console.log("--- PROBLEMS (" + problems.length + ") ---");
   for (const p of problems) console.log(p.slice(0, 400));
   process.exit(problems.some(p => p.startsWith("IIFE") || p.startsWith("window.error") || /Objects are not valid|Cannot read|is not a function|Invalid hook/i.test(p)) ? 2 : 0);
