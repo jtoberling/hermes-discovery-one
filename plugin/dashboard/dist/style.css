@@ -60,5 +60,14 @@
   background:color-mix(in srgb,var(--color-background) 60%,transparent);
   font-family:var(--font-mono,monospace);font-size:11.5px;line-height:1.4;white-space:pre-wrap;word-break:break-word;max-height:340px;overflow:auto}
 .mc-metrics{float:right;font-family:var(--font-mono,monospace);font-size:10.5px;opacity:.5;margin-left:8px}
+.mc-live{margin-left:auto;display:flex;align-items:center;gap:10px}
+.mc-countdown{font-family:var(--font-mono,monospace);font-size:12px;opacity:.6}
+.mc-pill{padding:3px 10px;border-radius:12px;border:1px solid var(--color-border);background:transparent;
+  color:inherit;opacity:.55;cursor:pointer;font-size:12px;text-transform:capitalize}
+.mc-pill.on{opacity:1;border-color:var(--color-ring);background:color-mix(in srgb,var(--color-accent) 10%,transparent)}
+.mc-dense .mc-card{padding:8px 10px}
+.mc-dense .mc-sessrow{padding:6px 10px}
+.mc-dense .mc-trow{padding:3px 10px}
+.mc-dense .mc-tile{padding:6px 8px}
 .mc-empty{padding:36px;text-align:center;opacity:.6;border:1px dashed var(--color-border);border-radius:var(--radius,10px)}
 .mc-footer{margin-top:12px;font-size:12px;opacity:.6}

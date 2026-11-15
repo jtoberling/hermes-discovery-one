@@ -8,6 +8,18 @@
   var fetchJSON = SDK.fetchJSON;
   var BASE = "/api/plugins/mission-control";
   var WINDOWS = [["5m", 5], ["1h", 60], ["6h", 360], ["24h", 1440], ["All", 0]];
+  var FONT_SIZES = [["S", 12.5], ["M", 14], ["L", 16]];
+  var TICK_SECONDS = 30;
+  var LS_KEY = "hermes…ings";
+
+  function loadPrefs() {
+    try {
+      var raw = window.localStorage.getItem(LS_KEY);
+      if (raw) { var o = JSON.parse(raw); if (o && typeof o === "object") return o; }
+    } catch (e) {}
+    return {};
+  }
+  function savePrefs(o) { try { window.localStorage.setItem(LS_KEY, JSON.stringify(o)); } catch (e) {} }
 
   function ago(ts) {
     if (!ts) return "never";
@@ -29,18 +41,14 @@
     if (n >= 1e3) return (n / 1e3).toFixed(0) + "k";
     return String(n);
   }
-  function useAsync(url, ms) {
+  function useAsync(url) {
     var st = useState({ data: null, err: null, loading: true }), s = st[0], setS = st[1];
     useEffect(function () {
       var alive = true;
       setS({ data: null, err: null, loading: true });
-      var go = function () {
-        fetchJSON(url).then(function (d) { if (alive) setS({ data: d, err: null, loading: false }); })
-          .catch(function (e) { if (alive) setS({ data: null, err: String(e.message || e), loading: false }); });
-      };
-      go();
-      var iv = ms ? setInterval(go, ms) : null;
-      return function () { alive = false; if (iv) clearInterval(iv); };
+      fetchJSON(url).then(function (d) { if (alive) setS({ data: d, err: null, loading: false }); })
+        .catch(function (e) { if (alive) setS({ data: null, err: String(e.message || e), loading: false }); });
+      return function () { alive = false; };
     }, [url]);
     return s;
   }
@@ -73,7 +81,7 @@
 
   // ── L0 fleet ──────────────────────────────────────────────────────────
   function FleetView(props) {
-    var s = useAsync(BASE + "/overview?_r=" + props.nonce, 30000);
+    var s = useAsync(BASE + "/overview?_r=" + props.nonce);
     return h("div", null,
       h("div", { className: "mc-toolbar" }, RefreshBtn({ onClick: props.onRefresh })),
       s.loading ? h(Loader) : s.err ? h(ErrBox, { err: s.err }) :
@@ -108,7 +116,7 @@
     var p = props.params;
     var url = BASE + "/profiles/" + encodeURIComponent(props.profile)
       + "/sessions?w=" + p.w + "&u=" + encodeURIComponent(p.u) + "&limit=50&_r=" + props.nonce;
-    var s = useAsync(url, 30000);
+    var s = useAsync(url);
     var q = useState(p.u), localQ = q[0], setLocalQ = q[1];
     useEffect(function () { setLocalQ(p.u); }, [p.u]);
     useEffect(function () {
@@ -146,8 +154,9 @@
     var url = BASE + "/sessions/" + encodeURIComponent(props.session.id)
       + "/messages?mc_profile=" + encodeURIComponent(props.profile)
       + "&w=" + p.w + "&scope=" + p.scope + "&limit=300&_r=" + props.nonce;
-    var s = useAsync(url, 0);
+    var s = useAsync(url);
     var exp = useState({}), expanded = exp[0], setExpanded = exp[1];
+    var hr = useState({}), hiddenRoles = hr[0], setHiddenRoles = hr[1];
     var sibs = props.sessions || [];
     var idx = -1;
     for (var i = 0; i < sibs.length; i++) { if (sibs[i].id === props.session.id) { idx = i; break; } }
@@ -155,19 +164,33 @@
       var nxt = sibs[idx + delta];
       if (nxt) props.onOpen(nxt);
     };
+    var msgs = (s.data && s.data.messages) || [];
+    var rolesPresent = [];
+    msgs.forEach(function (m) { if (rolesPresent.indexOf(m.role) < 0) rolesPresent.push(m.role); });
+
     return h("div", null,
       h("div", { className: "mc-toolbar" },
         Seg(WINDOWS, p.w, function (v) { props.onParams({ w: v }); }),
         h("span", { className: "mc-toggle-lbl" }, "Messages:"),
         Seg([["window only", "window"], ["full history", "session"]],
           p.scope, function (v) { props.onParams({ scope: v }); }),
+        rolesPresent.length > 1 ? h("span", { className: "mc-roles" },
+          rolesPresent.map(function (rl) {
+            return h("button", { key: rl, className: "mc-pill" + (hiddenRoles[rl] ? "" : " on"),
+              title: "toggle role visibility",
+              onClick: function () {
+                var n = Object.assign({}, hiddenRoles); n[rl] = !n[rl]; setHiddenRoles(n);
+              } }, rl);
+          })) : null,
         h("button", { className: "mc-navbtn", disabled: idx <= 0,
           onClick: function () { nav(-1); } }, "\u2190 prev"),
         h("button", { className: "mc-navbtn", disabled: idx < 0 || idx >= sibs.length - 1,
           onClick: function () { nav(1); } }, "next \u2192"),
         RefreshBtn({ onClick: props.onRefresh })),
       s.loading ? h(Loader) : s.err ? h(ErrBox, { err: s.err }) : h("div", null,
-        h("div", { className: "mc-timeline" }, s.data.messages.map(function (m) {
+        h("div", { className: "mc-timeline" }, msgs.filter(function (m) {
+          return !hiddenRoles[m.role];
+        }).map(function (m) {
           var roleLbl = m.role === "tool" && m.tool_name ? m.tool_name : m.role;
           var isOpen = !!expanded[m.id];
           var argsOpen = !!expanded["a" + m.id];
@@ -202,6 +225,10 @@
         }).reverse()),
         h("div", { className: "mc-footer" },
           s.data.counters.shown + " messages shown",
+          (function () {
+            var hid = msgs.filter(function (m) { return hiddenRoles[m.role]; }).length;
+            return hid ? " \u00b7 " + hid + " hidden by role filter" : "";
+          })(),
           s.data.scope === "window" && s.data.window_min
             ? " \u00b7 window: " + s.data.window_min + " min" : " \u00b7 full history",
           s.data.counters.meta_hidden
@@ -212,9 +239,28 @@
 
   // ── root ──────────────────────────────────────────────────────────────
   function MissionControl() {
+    var prefsInit = loadPrefs();
     var v = useState({ level: "fleet" }), view = v[0], setView = v[1];
     var pm = useState({ w: 1440, scope: "session", u: "" }), params = pm[0], setParams = pm[1];
     var nc = useState(0), nonce = nc[0], setNonce = nc[1];
+    var cd = useState(TICK_SECONDS), countdown = cd[0], setCountdown = cd[1];
+    var lu = useState(null), lastUpdated = lu[0], setLastUpdated = lu[1];
+    var fz = useState(prefsInit.fs || 14), fontSize = fz[0], setFontSize = fz[1];
+    var dn = useState(!!prefsInit.dense), dense = dn[0], setDense = dn[1];
+
+    useEffect(function () { savePrefs({ fs: fontSize, dense: dense }); }, [fontSize, dense]);
+    // central ticker: 1s countdown -> nonce bump; views refetch on nonce
+    useEffect(function () {
+      var c = TICK_SECONDS;
+      setCountdown(c); setLastUpdated(Date.now());
+      var iv = setInterval(function () {
+        c -= 1;
+        if (c <= 0) { setNonce(function (n) { return n + 1; }); }
+        setCountdown(c <= 0 ? TICK_SECONDS : c);
+      }, 1000);
+      return function () { clearInterval(iv); };
+    }, [nonce]);
+
     var onParams = function (patchObj) { setParams(Object.assign({}, params, patchObj)); };
     var onRefresh = function () { setNonce(nonce + 1); };
 
@@ -243,10 +289,21 @@
         params: params, nonce: nonce, onRefresh: onRefresh, onParams: onParams,
         onOpen: function (sm) { setView({ level: "session", profile: view.profile, session: sm, sessions: view.sessions || [] }); } });
     }
-    return h("div", { className: "mc-root" },
+    return h("div", { className: "mc-root" + (dense ? " mc-dense" : ""),
+        style: { fontSize: fontSize + "px" } },
       h("div", { className: "mc-titlebar" },
         h("span", { className: "mc-title" }, "Mission Control"),
-        h("span", { className: "mc-sub" }, "profiles \u2192 sessions \u2192 timeline \u00b7 auto-refresh 30s")),
+        h("span", { className: "mc-sub" }, "profiles \u2192 sessions \u2192 timeline"),
+        h("span", { className: "mc-live" },
+          h("span", { className: "mc-seg" }, FONT_SIZES.map(function (o) {
+            return h("button", { key: o[0], className: fontSize === o[1] ? "on" : "",
+              onClick: function () { setFontSize(o[1]); }, title: "font size" }, o[0]);
+          })),
+          h("button", { className: "mc-navbtn", onClick: function () { setDense(!dense); },
+            title: "toggle compact spacing" }, dense ? "Cozy" : "Compact"),
+          h("span", { className: "mc-countdown", title: "auto-refresh cycle" },
+            "\u27f3 " + countdown + "s",
+            lastUpdated ? " \u00b7 upd " + hhmmss(lastUpdated / 1000) : ""))),
       h(Crumbs, { items: crumbs }), body);
   }
 

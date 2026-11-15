@@ -118,6 +118,31 @@ function report(label) {
   if (!mets || !/tk/.test(mets.textContent)) problems.push("metrics missing: " + (mets && mets.textContent));
   if (!document.querySelector(".mc-footer").textContent.includes("\u03a3 tok"))
     problems.push("footer sigma tokens missing");
+  // visual-enhancement controls
+  const live = document.querySelector(".mc-live");
+  if (!live) problems.push("toolbar cluster (.mc-live) missing");
+  if (!/\u27f3\s*\d+s/.test(live.textContent)) problems.push("countdown missing: " + live.textContent.slice(0, 40));
+  const fsBtn = [...live.querySelectorAll("button")].find(b => b.textContent.trim() === "S");
+  if (!fsBtn) problems.push("font-size S button missing");
+  await React.act(async () => { fsBtn.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true })); });
+  if (!/12\.5px/.test(document.querySelector(".mc-root").getAttribute("style") || ""))
+    problems.push("font size S not applied: " + document.querySelector(".mc-root").getAttribute("style"));
+  const densBtn = [...live.querySelectorAll("button")].find(b => /Compact|Cozy/.test(b.textContent));
+  await React.act(async () => { densBtn.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true })); });
+  if (!document.querySelector(".mc-root").classList.contains("mc-dense"))
+    problems.push("density toggle did not apply mc-dense");
+  // role filter pills
+  const pills = [...document.querySelectorAll(".mc-pill")];
+  if (pills.length < 2) problems.push("role pills missing (" + pills.length + ")");
+  const toolPill = pills.find(p => p.textContent.trim() === "tool");
+  const rowsBefore = document.querySelectorAll(".mc-trow").length;
+  await React.act(async () => { toolPill.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true })); });
+  const rowsAfter = document.querySelectorAll(".mc-trow").length;
+  if (!(rowsAfter < rowsBefore)) problems.push(`role filter ineffective ${rowsBefore}->${rowsAfter}`);
+  if (!/hidden by role filter/.test(document.querySelector(".mc-footer").textContent))
+    problems.push("footer hidden-by-filter note missing");
+  await React.act(async () => { toolPill.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true })); });
+  if (document.querySelectorAll(".mc-trow").length !== rowsBefore) problems.push("role filter not reversible");
   // scope + window switching
   const btns = [...document.querySelectorAll(".mc-seg button")];
   await React.act(async () => { btns.find(b => b.textContent.trim() === "window only").dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true })); });
