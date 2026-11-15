@@ -1,9 +1,9 @@
 {
   "name": "mission-control",
   "label": "Mission Control",
-  "description": "Hierarchikus drilldown a profileok session-jeibe: flotta -> profil -> session -> idovalonal. Olvastott state.db, javitott ablakszemantika.",
+  "description": "Hierarchical drill-down into profile sessions: fleet -> profile -> session -> timeline. Read-only state.db access, honest window semantics and counters.",
   "icon": "Activity",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "tab": {
     "path": "/mission-control",
     "position": "end"

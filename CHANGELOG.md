@@ -1,0 +1,44 @@
+# Changelog
+
+All notable changes to this project are documented here.
+Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
+versions follow SemVer.
+
+## [0.2.0] - 2026-11-15
+
+### Added
+- Tool-call **arguments** on the timeline: clickable chips expanding to
+  pretty-printed JSON, with length/truncation indicators.
+- Per-message **metrics**: timing gap to previous row, token count; session
+  footer shows summed input/output/reasoning tokens from real columns.
+- **Honest session-state badges** (`active`/`idle`/`open`/`ended`/`handoff`),
+  derived from `ended_at`, `end_reason`, `handoff_state` and activity
+  recency; `last_activity_description` exposed as tooltip. Archived and
+  hidden sessions excluded from listings.
+- **Refresh interval selector** (15s / 30s / 1m / 5m / Off) with central
+  countdown, last-update stamp, and manual Refresh on all three views.
+- **Font size S/M/L** and **density toggle**, persisted in `localStorage`.
+- Role-visibility pills (user/assistant/tool/system) on the timeline.
+- `open` session count on fleet profile cards.
+- Regression harness extended to ~20 assertions covering all controls.
+
+### Fixed
+- Font scaling was inert because most rules hard-coded `px`; typography is
+  now fully `em`-relative.
+- `?profile=` query parameter collided with the gateway's reserved scope key
+  (surfaced as `Plugin not found`); renamed to `mc_profile`.
+- Profile-view user filter was dead (toolbar lost its state binding).
+- Timeline ordering defaulted correctly to newest-first; default message
+  scope is full history.
+
+## [0.1.0] - 2026-11-15
+
+### Added
+- Initial plugin: fleet → profile → session → timeline drill-down with hash
+  breadcrumbs, window/scope segmentation, search.
+- Read-only SQLite access (`mode=ro`, `busy_timeout`), fully parameterized
+  SQL, validated profile names (closes the CLI prototype's injection and
+  quoting holes).
+- Honest counters (shown / hidden-by-window / hidden `session_meta` rows).
+- FastAPI backend (`/health`, `/overview`, `/profiles/{name}/sessions`,
+  `/sessions/{id}/messages`) + jsdom/React-19 regression harness.
