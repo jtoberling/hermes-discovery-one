@@ -77,6 +77,15 @@
     }));
   }
   function Chip(text, kind, key) { return h("span", { className: "mc-chip " + (kind || ""), key: key }, text); }
+  var CHAN_ORDER = ["matrix", "telegram", "signal", "discord", "slack", "whatsapp",
+                    "kanban", "cron", "subagent", "oneshot", "tui", "cli", "webhook", "local"];
+  function ChanChip(src, count, key) {
+    var s = (src || "local").toLowerCase();
+    var cls = "mc-chan ch-" + s;
+    if (CHAN_ORDER.indexOf(s) < 0) cls += " ch-other";
+    return h("span", { className: cls, key: key, title: s + (count != null ? ": " + count + " sessions" : "") },
+      s + (count != null ? " " + count : ""));
+  }
   function ErrBox(props) { return h("div", { className: "mc-empty" }, "Error: " + props.err); }
   function Loader() { return h("div", { className: "mc-empty" }, "Loading\u2026"); }
   function RefreshBtn(props) {
@@ -105,6 +114,9 @@
                 info.state === "connected" ? "ok" : (info.state === "error" || info.error ? "err" : ""), k);
             }),
             p.is_default ? Chip("root", "", "root") : null),
+          h("div", { className: "mc-chans" }, (p.sources || []).map(function (sc) {
+            return ChanChip(sc.src, sc.n, sc.src);
+          })),
           h("div", { className: "mc-tiles" },
             Tile(ago(p.last_active), "last activity"),
             Tile(String(p.counts.sessions), "sessions"),
@@ -147,7 +159,10 @@
                   h("div", { className: "mc-stitle" },
                     ((sm.peer ? sm.peer + ": " : "") + (sm.title || "(untitled \u00b7 " + sm.id.slice(0, 12) + "\u2026)")).slice(0, 90)),
                   h("div", { className: "mc-meta" },
-                    [sm.src, sm.model, ago(sm.last)].filter(Boolean).join(" \u00b7 "))),
+                    (function () {
+                      var parts = [sm.model, ago(sm.last)].filter(Boolean);
+                      return [ChanChip(sm.src, null, "c"), " " + parts.join(" \u00b7 ")];
+                    })())),
                 h("div", { className: "mc-sright" },
                   h("span", { className: "mc-state " + (sm.state || "unknown"),
                     title: sm.state_note || sm.state || "" }, sm.state || "?"),
@@ -179,6 +194,7 @@
 
     return h("div", null,
       h("div", { className: "mc-toolbar" },
+        ChanChip(props.session.src, null, "chan"),
         Seg(WINDOWS, p.w, function (v) { props.onParams({ w: v }); }),
         h("span", { className: "mc-toggle-lbl" }, "Messages:"),
         Seg([["window only", "window"], ["full history", "session"]],

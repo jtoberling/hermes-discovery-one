@@ -170,11 +170,17 @@ async def overview():
                 ).fetchone()
                 entry["counts"] = {"sessions": r[0], "messages": r[1],
                                    "in_tok": r[2], "out_tok": r[3]}
+                entry.setdefault("sources", [])
                 r = cur.execute(
                     "SELECT COUNT(*) FROM sessions WHERE ended_at IS NULL"
                     " AND COALESCE(archived,0)=0 AND COALESCE(hidden,0)=0"
                 ).fetchone()
                 entry["counts"]["open"] = r[0]
+                entry["sources"] = [
+                    {"src": s or "local", "n": n} for (s, n) in cur.execute(
+                        "SELECT source, COUNT(*) FROM sessions"
+                        " GROUP BY source ORDER BY COUNT(*) DESC LIMIT 8"
+                    ).fetchall()]
             finally:
                 con.close()
         profiles.append(entry)

@@ -80,5 +80,13 @@
 .mc-dense .mc-sessrow{padding:6px 10px}
 .mc-dense .mc-trow{padding:3px 10px}
 .mc-dense .mc-tile{padding:6px 8px}
+.mc-chans{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}
+.mc-chan{font-size:.68em;font-weight:700;letter-spacing:.05em;text-transform:lowercase;
+  padding:0 7px;border-radius:99px;border:1px solid currentColor;opacity:.85;white-space:nowrap;cursor:default}
+.mc-chan.ch-matrix{color:#4ade80}.mc-chan.ch-telegram{color:#38bdf8}.mc-chan.ch-signal{color:#60a5fa}
+.mc-chan.ch-discord{color:#a78bfa}.mc-chan.ch-slack{color:#e879f9}.mc-chan.ch-whatsapp{color:#4ade80}
+.mc-chan.ch-kanban{color:#facc15}.mc-chan.ch-cron{color:#fb923c}.mc-chan.ch-subagent{color:#34d399}
+.mc-chan.ch-oneshot{color:#f87171}.mc-chan.ch-tui{color:#a78bfa}.mc-chan.ch-cli{color:#f472b6}
+.mc-chan.ch-webhook{color:#22d3ee}.mc-chan.ch-local{color:#9ca3af}.mc-chan.ch-other{color:#9ca3af}
 .mc-empty{padding:36px;text-align:center;opacity:.6;border:1px dashed var(--color-border);border-radius:var(--radius,10px)}
 .mc-footer{margin-top:12px;font-size:.86em;opacity:.6}

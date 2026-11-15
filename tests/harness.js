@@ -26,7 +26,9 @@ const FIXTURES = {
       gateway: { state: "running", active_agents: 1, version: "x",
                  platforms: { matrix: { state: "connected", error: false } } },
       last_active: Date.now()/1000 - 120,
-      counts: { sessions: 291, messages: 5000, in_tok: 123456, out_tok: 65432, open: 7 } }]},
+      counts: { sessions: 291, messages: 5000, in_tok: 123456, out_tok: 65432, open: 7 },
+      sources: [ { src: "cron", n: 153 }, { src: "matrix", n: 81 }, { src: "telegram", n: 23 },
+                 { src: "tui", n: 9 }, { src: "kanban", n: 9 }, { src: "wat?", n: 2 } ] } ] },
   sessions: { profile: "default", window_min: 1440, user_filter: "", sessions: [
     { id: "s1", title: "Casual greeting check-in", peer: "jtoberling", src: "matrix",
       model: "qwen", last: Date.now()/1000 - 60, msgs: 65, tools: 32, in_tok: 1000, out_tok: 200,
@@ -85,6 +87,10 @@ function report(label) {
     problems.push("no Refresh button in fleet");
   const card = document.querySelector(".mc-card");
   if (!card) { console.log("NO CARD RENDERED", problems); process.exit(1); }
+  // fleet channel breakdown chips
+  const fchans = [...card.querySelectorAll(".mc-chan")].map(c => c.textContent.trim());
+  if (!fchans.some(t => /^matrix \d+$/.test(t))) problems.push("fleet chan chips: " + fchans.join(","));
+  if (!card.querySelector(".mc-chan.ch-other")) problems.push("unknown source not styled ch-other");
   await React.act(async () => { card.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true })); });
   await React.act(async () => { await new Promise(r => setTimeout(r, 30)); });
   report("profile");
@@ -95,6 +101,9 @@ function report(label) {
   if (states.length < 2) problems.push("state badges missing (" + states.length + ")");
   if (!document.querySelector(".mc-state.active")) problems.push("no active-state badge");
   if (!document.querySelector(".mc-state.ended")) problems.push("no ended-state badge");
+  // channel chip on session row + session toolbar
+  if (!row0chan()) problems.push("profile row lacks channel chip");
+  function row0chan() { return document.querySelector(".mc-sessrow .mc-chan.ch-matrix"); }
   const row = document.querySelector(".mc-sessrow");
   if (!row) { console.log("NO ROW RENDERED", problems); process.exit(1); }
   await React.act(async () => { row.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true })); });

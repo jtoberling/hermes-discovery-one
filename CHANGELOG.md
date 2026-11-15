@@ -4,6 +4,19 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow SemVer.
 
+## [Unreleased]
+
+### Added
+- **Channel display**: colored source chips (`matrix`, `telegram`, `signal`,
+  `kanban`, `cron`, `tui`, `subagent`, `oneshot`, `cli`, `local`, …) on
+  profile rows and the session toolbar, plus per-profile channel breakdown
+  (top 8 sources with counts) on fleet cards; unknown sources degrade to a
+  neutral `ch-other` style.
+
+### Fixed
+- Timeline rows from previous days now show `MM-DD HH:MM` instead of a bare
+  clock time (same-day rows stay `HH:MM:SS`).
+
 ## [0.2.0] - 2026-11-15
 
 ### Added
