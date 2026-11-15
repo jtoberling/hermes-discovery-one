@@ -26,12 +26,14 @@ const FIXTURES = {
       gateway: { state: "running", active_agents: 1, version: "x",
                  platforms: { matrix: { state: "connected", error: false } } },
       last_active: Date.now()/1000 - 120,
-      counts: { sessions: 291, messages: 5000, in_tok: 123456, out_tok: 65432 } }]},
+      counts: { sessions: 291, messages: 5000, in_tok: 123456, out_tok: 65432, open: 7 } }]},
   sessions: { profile: "default", window_min: 1440, user_filter: "", sessions: [
     { id: "s1", title: "Casual greeting check-in", peer: "jtoberling", src: "matrix",
-      model: "qwen", last: Date.now()/1000 - 60, msgs: 65, tools: 32, in_tok: 1000, out_tok: 200 },
+      model: "qwen", last: Date.now()/1000 - 60, msgs: 65, tools: 32, in_tok: 1000, out_tok: 200,
+      state: "active", state_note: null },
     { id: "s2", title: "Second session", peer: null, src: "local",
-      model: null, last: Date.now()/1000 - 3600, msgs: 4, tools: 1, in_tok: 10, out_tok: 2 }]},
+      model: null, last: Date.now()/1000 - 3600, msgs: 4, tools: 1, in_tok: 10, out_tok: 2,
+      state: "ended", state_note: "user_reset" }]},
   messages: { session: { id: "s1", title: "Casual greeting check-in", peer: "jtoberling",
       src: "matrix", model: "qwen", last: Date.now()/1000 - 60, declared_msgs: 65, declared_tools: 32,
       in_tok: 45000, out_tok: 3100, reas_tok: 900 },
@@ -87,6 +89,11 @@ function report(label) {
   report("profile");
   if (![...document.querySelectorAll("button")].some(b => b.textContent.includes("Refresh")))
     problems.push("no Refresh button in profile");
+  // state badges
+  const states = [...document.querySelectorAll(".mc-state")];
+  if (states.length < 2) problems.push("state badges missing (" + states.length + ")");
+  if (!document.querySelector(".mc-state.active")) problems.push("no active-state badge");
+  if (!document.querySelector(".mc-state.ended")) problems.push("no ended-state badge");
   const row = document.querySelector(".mc-sessrow");
   if (!row) { console.log("NO ROW RENDERED", problems); process.exit(1); }
   await React.act(async () => { row.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true })); });
@@ -143,6 +150,17 @@ function report(label) {
     problems.push("footer hidden-by-filter note missing");
   await React.act(async () => { toolPill.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true })); });
   if (document.querySelectorAll(".mc-trow").length !== rowsBefore) problems.push("role filter not reversible");
+  // refresh interval selector
+  const liveBtns = [...document.querySelectorAll(".mc-live button")];
+  const offBtn = liveBtns.find(b => b.textContent.trim() === "Off");
+  const b15 = liveBtns.find(b => b.textContent.trim() === "15s");
+  if (!offBtn || !b15) problems.push("refresh-interval selector missing");
+  await React.act(async () => { offBtn.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true })); });
+  if (!/manual only/.test(document.querySelector(".mc-countdown").textContent))
+    problems.push("countdown not silenced on Off: " + document.querySelector(".mc-countdown").textContent);
+  await React.act(async () => { b15.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true })); });
+  if (!/\u27f3\s*15s/.test(document.querySelector(".mc-countdown").textContent))
+    problems.push("countdown not 15s after selecting 15s: " + document.querySelector(".mc-countdown").textContent);
   // scope + window switching
   const btns = [...document.querySelectorAll(".mc-seg button")];
   await React.act(async () => { btns.find(b => b.textContent.trim() === "window only").dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true })); });

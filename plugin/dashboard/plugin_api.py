@@ -15,6 +15,7 @@ import json
 import os
 import re
 import sqlite3
+import time
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Query
@@ -100,6 +101,24 @@ def _tool_args(raw, clip_len: int = 2000):
     return out
 
 
+def _derive_state(now, last, ended_at, end_reason, handoff_state):
+    """Honest session state from stored columns only — no fiction.
+    'typing/waiting' is not recorded anywhere by the engine; the closest
+    truthful signals are ended_at/end_reason/handoff_state/recency."""
+    if handoff_state:
+        return "handoff", str(handoff_state)
+    if ended_at:
+        return "ended", end_reason or None
+    if not last:
+        return "unknown", None
+    age = now - last
+    if age <= 120:
+        return "active", None
+    if age <= 900:
+        return "idle", None
+    return "open", None
+
+
 def _gateway_info(d: Path) -> dict:
     gs = d / "gateway_state.json"
     out = {"state": None, "active_agents": None, "version": None, "platforms": {}}
@@ -133,7 +152,8 @@ async def overview():
             "name": name, "is_default": is_default,
             "gateway": _gateway_info(d), "has_db": (d / "state.db").is_file(),
             "last_active": None,
-            "counts": {"sessions": 0, "messages": 0, "in_tok": 0, "out_tok": 0},
+            "counts": {"sessions": 0, "messages": 0, "in_tok": 0, "out_tok": 0,
+                        "open": 0},
         }
         if entry["has_db"]:
             con = _conn(d)
@@ -150,6 +170,11 @@ async def overview():
                 ).fetchone()
                 entry["counts"] = {"sessions": r[0], "messages": r[1],
                                    "in_tok": r[2], "out_tok": r[3]}
+                r = cur.execute(
+                    "SELECT COUNT(*) FROM sessions WHERE ended_at IS NULL"
+                    " AND COALESCE(archived,0)=0 AND COALESCE(hidden,0)=0"
+                ).fetchone()
+                entry["counts"]["open"] = r[0]
             finally:
                 con.close()
         profiles.append(entry)
@@ -165,12 +190,13 @@ async def sessions(name: str,
     sql = ("SELECT id, title, display_name, chat_id, user_id, origin_json, source,"
            " model, COALESCE(last_activity_at,started_at) AS last,"
            " message_count, tool_call_count,"
-           " COALESCE(input_tokens,0), COALESCE(output_tokens,0)"
+           " COALESCE(input_tokens,0), COALESCE(output_tokens,0),"
+           " ended_at, end_reason, handoff_state,"
+           " COALESCE(last_activity_description,'')"
            " FROM sessions")
     args: list = []
-    where = []
+    where = ["COALESCE(archived,0) = 0", "COALESCE(hidden,0) = 0"]
     if w:
-        import time
         where.append("COALESCE(last_activity_at,started_at) >= ?")
         args.append(time.time() - w * 60)
     if u:
@@ -189,12 +215,16 @@ async def sessions(name: str,
     finally:
         con.close()
     out = []
+    now = time.time()
     for (sid, title, disp, chat, uid, origin, src, model, last,
-         mc, tc, itok, otok) in rows:
+         mc, tc, itok, otok, ended_at, end_reason, handoff, la_desc) in rows:
+        state, note = _derive_state(now, last, ended_at, end_reason, handoff)
         out.append({"id": sid, "title": title or disp or chat or "",
                     "peer": _peer_of(uid, origin), "src": src, "model": model,
                     "last": last, "msgs": mc or 0, "tools": tc or 0,
-                    "in_tok": itok, "out_tok": otok})
+                    "in_tok": itok, "out_tok": otok,
+                    "state": state,
+                    "state_note": note or (la_desc or None)})
     return {"profile": name, "window_min": w, "user_filter": u, "sessions": out}
 
 

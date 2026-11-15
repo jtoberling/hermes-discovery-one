@@ -9,7 +9,7 @@
   var BASE = "/api/plugins/mission-control";
   var WINDOWS = [["5m", 5], ["1h", 60], ["6h", 360], ["24h", 1440], ["All", 0]];
   var FONT_SIZES = [["S", 12.5], ["M", 14], ["L", 16]];
-  var TICK_SECONDS = 30;
+  var REFRESH_OPTS = [["15s", 15], ["30s", 30], ["1m", 60], ["5m", 300], ["Off", 0]];
   var LS_KEY = "hermes…ings";
 
   function loadPrefs() {
@@ -103,6 +103,7 @@
           h("div", { className: "mc-tiles" },
             Tile(ago(p.last_active), "last activity"),
             Tile(String(p.counts.sessions), "sessions"),
+            Tile(String(p.counts.open != null ? p.counts.open : "?"), "open"),
             Tile(tok(p.counts.in_tok) + "/" + tok(p.counts.out_tok), "tokens in/out")));
       })));
   }
@@ -142,9 +143,12 @@
                     ((sm.peer ? sm.peer + ": " : "") + (sm.title || "(untitled \u00b7 " + sm.id.slice(0, 12) + "\u2026)")).slice(0, 90)),
                   h("div", { className: "mc-meta" },
                     [sm.src, sm.model, ago(sm.last)].filter(Boolean).join(" \u00b7 "))),
-                h("div", { className: "mc-snums" },
-                  sm.msgs + " msg \u00b7 " + sm.tools + " tool \u00b7 "
-                  + tok(sm.in_tok) + "\u25b8" + tok(sm.out_tok) + "\u25c2 tok"));
+                h("div", { className: "mc-sright" },
+                  h("span", { className: "mc-state " + (sm.state || "unknown"),
+                    title: sm.state_note || sm.state || "" }, sm.state || "?"),
+                  h("div", { className: "mc-snums" },
+                    sm.msgs + " msg \u00b7 " + sm.tools + " tool \u00b7 "
+                    + tok(sm.in_tok) + "\u25b8" + tok(sm.out_tok) + "\u25c2 tok")));
             }))));
   }
 
@@ -243,26 +247,30 @@
     var v = useState({ level: "fleet" }), view = v[0], setView = v[1];
     var pm = useState({ w: 1440, scope: "session", u: "" }), params = pm[0], setParams = pm[1];
     var nc = useState(0), nonce = nc[0], setNonce = nc[1];
-    var cd = useState(TICK_SECONDS), countdown = cd[0], setCountdown = cd[1];
+    var rsecInit = typeof prefsInit.rsec === "number" ? prefsInit.rsec : 30;
+    var rs = useState(rsecInit), refreshSec = rs[0], setRefreshSec = rs[1];
+    var cd = useState(rsecInit), countdown = cd[0], setCountdown = cd[1];
     var lu = useState(null), lastUpdated = lu[0], setLastUpdated = lu[1];
     var fz = useState(prefsInit.fs || 14), fontSize = fz[0], setFontSize = fz[1];
     var dn = useState(!!prefsInit.dense), dense = dn[0], setDense = dn[1];
 
-    useEffect(function () { savePrefs({ fs: fontSize, dense: dense }); }, [fontSize, dense]);
+    useEffect(function () { savePrefs({ fs: fontSize, dense: dense, rsec: refreshSec }); },
+      [fontSize, dense, refreshSec]);
     // central ticker: 1s countdown -> nonce bump; views refetch on nonce
     useEffect(function () {
-      var c = TICK_SECONDS;
+      if (!refreshSec) { setCountdown(0); return; }
+      var c = refreshSec;
       setCountdown(c); setLastUpdated(Date.now());
       var iv = setInterval(function () {
         c -= 1;
         if (c <= 0) { setNonce(function (n) { return n + 1; }); }
-        setCountdown(c <= 0 ? TICK_SECONDS : c);
+        setCountdown(c <= 0 ? refreshSec : c);
       }, 1000);
       return function () { clearInterval(iv); };
-    }, [nonce]);
+    }, [nonce, refreshSec]);
 
     var onParams = function (patchObj) { setParams(Object.assign({}, params, patchObj)); };
-    var onRefresh = function () { setNonce(nonce + 1); };
+    var onRefresh = function () { setLastUpdated(Date.now()); setNonce(nonce + 1); };
 
     var crumbs = [{ label: "\u25fc Fleet", onClick: function () { setView({ level: "fleet" }); } }];
     if (view.level !== "fleet") {
@@ -301,9 +309,12 @@
           })),
           h("button", { className: "mc-navbtn", onClick: function () { setDense(!dense); },
             title: "toggle compact spacing" }, dense ? "Cozy" : "Compact"),
-          h("span", { className: "mc-countdown", title: "auto-refresh cycle" },
-            "\u27f3 " + countdown + "s",
-            lastUpdated ? " \u00b7 upd " + hhmmss(lastUpdated / 1000) : ""))),
+          h("span", { className: "mc-auto-lbl" }, "auto:"),
+          Seg(REFRESH_OPTS, refreshSec, function (v) { setRefreshSec(v); }),
+          h("span", { className: "mc-countdown" },
+            refreshSec
+              ? ("\u27f3 " + countdown + "s" + (lastUpdated ? " \u00b7 upd " + hhmmss(lastUpdated / 1000) : ""))
+              : "manual only"))),
       h(Crumbs, { items: crumbs }), body);
   }
 
