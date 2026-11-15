@@ -46,7 +46,8 @@
   }
 
   // ── chrome ────────────────────────────────────────────────────────────
-  function Crumbs(items) {
+  function Crumbs(props) {
+    var items = props.items || [];
     return h("div", { className: "mc-crumbs" },
       items.map(function (it, i) {
         return h(R.Fragment, { key: i },
@@ -62,8 +63,8 @@
         onClick: function () { onChange(o[1]); } }, o[0]);
     }));
   }
-  function Chip(text, kind) { return h("span", { className: "mc-chip " + (kind || "") }, text); }
-  function ErrBox(err) { return h("div", { className: "mc-empty" }, "Hiba: " + err); }
+  function Chip(text, kind, key) { return h("span", { className: "mc-chip " + (kind || ""), key: key }, text); }
+  function ErrBox(props) { return h("div", { className: "mc-empty" }, "Hiba: " + props.err); }
   function Loader() { return h("div", { className: "mc-empty" }, "Bet\u00f6lt\u00e9s\u2026"); }
 
   // ── L0 fleet ──────────────────────────────────────────────────────────
@@ -83,9 +84,9 @@
           Object.keys(p.gateway.platforms || {}).map(function (k) {
             var info = p.gateway.platforms[k];
             return Chip(k + "\u00b7" + (info.state || "?"),
-              info.state === "connected" ? "ok" : (info.state === "error" || info.error ? "err" : ""));
+              info.state === "connected" ? "ok" : (info.state === "error" || info.error ? "err" : ""), k);
           }),
-          p.is_default ? Chip("gy\u00f6k\u00e9r") : null),
+          p.is_default ? Chip("gy\u00f6k\u00e9r", "", "root") : null),
         h("div", { className: "mc-tiles" },
           Tile(ago(p.last_active), "utols\u00f3 aktivit\u00e1s"),
           Tile(String(p.counts.sessions), "session"),
@@ -229,7 +230,7 @@
       h("div", { className: "mc-titlebar" },
         h("span", { className: "mc-title" }, "Mission Control"),
         h("span", { className: "mc-sub" }, "profilok \u2192 session-ek \u2192 id\u0151vonal \u00b7 30 mp-onk\u00e9nt friss\u00fcl")),
-      h(Crumbs, crumbs), body);
+      h(Crumbs, { items: crumbs }), body);
   }
 
   window.__HERMES_PLUGINS__.register("mission-control", MissionControl);

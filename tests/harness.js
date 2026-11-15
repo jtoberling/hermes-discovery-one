@@ -1,0 +1,95 @@
+// Regression harness: mount the real Mission Control bundle under jsdom
+// with the documented SDK surface; walk fleet -> profile -> session;
+// capture every console.error / uncaught exception.
+const fs = require("fs");
+const { JSDOM } = require("jsdom");
+const { createRequire } = require("module");
+const webReq = createRequire("/home/hermes/.hermes/hermes-agent/web/package.json");
+const React = webReq("react");
+const ReactDOM = webReq("react-dom/client");
+
+const dom = new JSDOM(`<!doctype html><html><body><div id="root"></div></body></html>`,
+  { pretendToBeVisual: true, url: "http://192.168.1.42:9119/mission-control" });
+global.window = dom.window; global.document = dom.window.document;
+global.navigator = dom.window.navigator; global.HTMLElement = dom.window.HTMLElement;
+global.Event = dom.window.Event; global.MouseEvent = dom.window.MouseEvent;
+global.IS_REACT_ACT_ENVIRONMENT = true;
+
+const problems = [];
+const origErr = console.error;
+console.error = (...a) => { problems.push("console.error: " + a.map(String).join(" ").slice(0, 300)); };
+dom.window.addEventListener("error", e => problems.push("window.error: " + e.message));
+
+const FIXTURES = {
+  overview: { profiles: [
+    { name: "default", is_default: true, has_db: true,
+      gateway: { state: "running", active_agents: 1, version: "x",
+                 platforms: { matrix: { state: "connected", error: false } } },
+      last_active: Date.now()/1000 - 120,
+      counts: { sessions: 291, messages: 5000, in_tok: 123456, out_tok: 65432 } }]},
+  sessions: { profile: "default", window_min: 1440, user_filter: "", sessions: [
+    { id: "s1", title: "Casual greeting check-in", peer: "jtoberling", src: "matrix",
+      model: "qwen", last: Date.now()/1000 - 60, msgs: 65, tools: 32, in_tok: 1000, out_tok: 200 },
+    { id: "s2", title: "Second session", peer: null, src: "local",
+      model: null, last: Date.now()/1000 - 3600, msgs: 4, tools: 1, in_tok: 10, out_tok: 2 }]},
+  messages: { session: { id: "s1", title: "Casual greeting check-in", peer: "jtoberling",
+      src: "matrix", model: "qwen", last: Date.now()/1000 - 60, declared_msgs: 65, declared_tools: 32 },
+    profile: "default", window_min: 1440, scope: "window",
+    messages: [
+      { id: 1, ts: Date.now()/1000 - 300, role: "user", content: "szeva", tools: [], tool_name: null },
+      { id: 2, ts: Date.now()/1000 - 299, role: "assistant", content: "", tools: ["terminal"], tool_name: null },
+      { id: 3, ts: Date.now()/1000 - 298, role: "tool", content: "x".repeat(500), tools: [], tool_name: "terminal" }],
+    counters: { shown: 3, meta_hidden: 1 }}};
+
+function fetchJSON(url) {
+  if (url.includes("/overview")) return Promise.resolve(FIXTURES.overview);
+  if (url.includes("/sessions?")) return Promise.resolve(FIXTURES.sessions);
+  if (url.includes("/messages?")) return Promise.resolve(FIXTURES.messages);
+  return Promise.reject(new Error("unexpected url " + url));
+}
+
+const hooks = {};
+for (const k of ["useState","useEffect","useCallback","useMemo","useRef","useContext","createContext"])
+  hooks[k] = React[k];
+dom.window.__HERMES_PLUGIN_SDK__ = {
+  sdkVersion: 1, React, hooks, fetchJSON,
+  utils: { timeAgo: t => Math.round(Date.now()/1000 - t) + "s ago" }, components: {} };
+const registry = {};
+dom.window.__HERMES_PLUGINS__ = { register: (n, c) => { registry[n] = c; }, registerSlot: () => {} };
+
+const bundle = fs.readFileSync(process.env.BUNDLE ||
+  "/home/hermes/.hermes/plugins/mission-control/dashboard/dist/index.js", "utf8");
+try { (0, eval)(bundle); } catch (e) { problems.push("IIFE threw: " + e.stack.slice(0, 500)); }
+
+function report(label) {
+  const html = document.getElementById("root").innerHTML;
+  console.log(`[${label}] nodes=${(html.match(/mc-/g)||[]).length} len=${html.length}` +
+    (problems.length ? "" : " clean"));
+}
+
+(async () => {
+  const Comp = registry["mission-control"];
+  if (!Comp) { console.log("RESULT: REGISTER MISSING ->", Object.keys(registry), problems); process.exit(1); }
+  const root = ReactDOM.createRoot(document.getElementById("root"));
+  await React.act(async () => { root.render(React.createElement(Comp)); });
+  await React.act(async () => { await new Promise(r => setTimeout(r, 30)); });
+  report("fleet");
+  const card = document.querySelector(".mc-card");
+  if (!card) { console.log("NO CARD RENDERED", problems); process.exit(1); }
+  await React.act(async () => { card.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true })); });
+  await React.act(async () => { await new Promise(r => setTimeout(r, 30)); });
+  report("profile");
+  const row = document.querySelector(".mc-sessrow");
+  if (!row) { console.log("NO ROW RENDERED", problems); process.exit(1); }
+  await React.act(async () => { row.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true })); });
+  await React.act(async () => { await new Promise(r => setTimeout(r, 30)); });
+  report("session");
+  // scope + window switching
+  const btns = [...document.querySelectorAll(".mc-seg button")];
+  await React.act(async () => { btns.find(b => b.textContent.includes("teljes")).dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true })); });
+  await React.act(async () => { await new Promise(r => setTimeout(r, 30)); });
+  report("session/scope=session");
+  console.log("--- PROBLEMS (" + problems.length + ") ---");
+  for (const p of problems) console.log(p.slice(0, 400));
+  process.exit(problems.some(p => p.startsWith("IIFE") || p.startsWith("window.error") || /Objects are not valid|Cannot read|is not a function|Invalid hook/i.test(p)) ? 2 : 0);
+})();
