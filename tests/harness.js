@@ -38,13 +38,16 @@ const FIXTURES = {
       state: "ended", state_note: "user_reset" }]},
   messages: { session: { id: "s1", title: "Casual greeting check-in", peer: "jtoberling",
       src: "matrix", model: "qwen", last: Date.now()/1000 - 60, declared_msgs: 65, declared_tools: 32,
-      in_tok: 45000, out_tok: 3100, reas_tok: 900 },
+      in_tok: 45000, out_tok: 3100, reas_tok: 900, api_calls: 15,
+      tok_per_call_in: 3000, tok_per_call_out: 207 },
     profile: "default", window_min: 1440, scope: "window",
+    token_semantics: { engine_populated: false, estimated_rows_shown: 4,
+      estimated_total_visible: 340, note: "estimated" },
     messages: [
-      { id: 0, ts: Date.now()/1000 - 86400 * 2, role: "user", content: "two days ago hello", tool_args: [], tool_name: null, token_count: 7, gap_ms: null },
-      { id: 1, ts: Date.now()/1000 - 300, role: "user", content: "szeva", tool_args: [], tool_name: null, token_count: 9, gap_ms: null },
-      { id: 2, ts: Date.now()/1000 - 299, role: "assistant", content: "", tool_args: [{ name: "terminal", args: '{"command":"ls -la"}', args_len: 22, args_trunc: false }], tool_name: null, token_count: 120, gap_ms: 1000 },
-      { id: 3, ts: Date.now()/1000 - 298, role: "tool", content: "x".repeat(500), tool_args: [], tool_name: "terminal", token_count: 512, gap_ms: 6850000 }],
+      { id: 0, ts: Date.now()/1000 - 86400 * 2, role: "user", content: "two days ago hello", tool_args: [], tool_name: null, token_count: 7, token_estimated: false, gap_ms: null },
+      { id: 1, ts: Date.now()/1000 - 300, role: "user", content: "szeva", tool_args: [], tool_name: null, token_count: 9, token_estimated: true, gap_ms: null },
+      { id: 2, ts: Date.now()/1000 - 299, role: "assistant", content: "", tool_args: [{ name: "terminal", args: '{"command":"ls -la"}', args_len: 22, args_trunc: false }], tool_name: null, token_count: 120, token_estimated: true, gap_ms: 1000 },
+      { id: 3, ts: Date.now()/1000 - 298, role: "tool", content: "x".repeat(500), tool_args: [], tool_name: "terminal", token_count: 512, token_estimated: true, gap_ms: 6850000 }],
     counters: { shown: 3, meta_hidden: 1 }}};
 
 function fetchJSON(url) {
@@ -148,6 +151,14 @@ function report(label) {
   if (!mets || !/tk/.test(mets.textContent)) problems.push("metrics missing: " + (mets && mets.textContent));
   if (!/\+1\.9h/.test(document.querySelector(".mc-timeline").textContent))
     problems.push("hour-scale gap not humanized");
+  // estimated-token marker (≈) on engine-NULL rows, real ratio in footer
+  if (!document.querySelector(".mc-metric-est"))
+    problems.push("no estimated-token metric element");
+  if (!/\u2248\d/.test(document.querySelector(".mc-metrics").parentElement.textContent))
+    problems.push("≈ marker missing on estimated tokens");
+  const footTxt = document.querySelector(".mc-footer").textContent;
+  if (!/API calls: 15/.test(footTxt)) problems.push("API-call ratio missing: " + footTxt.slice(0,80));
+  if (!/per-msg tk .*estimated/.test(footTxt)) problems.push("estimated-total note missing");
   if (!document.querySelector(".mc-footer").textContent.includes("\u03a3 tok"))
     problems.push("footer sigma tokens missing");
   // visual-enhancement controls

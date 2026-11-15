@@ -71,6 +71,7 @@
   background:color-mix(in srgb,var(--color-background) 60%,transparent);
   font-family:var(--font-mono,monospace);font-size:.82em;line-height:1.4;white-space:pre-wrap;word-break:break-word;max-height:340px;overflow:auto}
 .mc-metrics{float:right;font-family:var(--font-mono,monospace);font-size:.75em;opacity:.5;margin-left:8px}
+.mc-metric-est{opacity:.6;font-style:italic}
 .mc-live{margin-left:auto;display:flex;align-items:center;gap:10px}
 .mc-countdown{font-family:var(--font-mono,monospace);font-size:.86em;opacity:.6}
 .mc-pill{padding:3px 10px;border-radius:12px;border:1px solid var(--color-border);background:transparent;

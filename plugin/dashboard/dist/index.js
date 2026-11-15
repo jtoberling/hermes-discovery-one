@@ -229,7 +229,12 @@
           var ta = m.tool_args || [];
           var metrics = [];
           if (m.gap_ms != null) metrics.push(fmtGap(m.gap_ms));
-          if (m.token_count) metrics.push(tok(m.token_count) + " tk");
+          if (m.token_count) metrics.push({
+            text: (m.token_estimated ? "\u2248" : "") + tok(m.token_count) + " tk",
+            est: !!m.token_estimated,
+            title: m.token_estimated
+              ? "Estimated from ~4 chars/token (engine did not record per-message tokens)"
+              : "Engine-recorded token count"});
           return h("div", { key: m.id, className: "mc-trow" },
             h("span", { className: "mc-tt" }, hhmmss(m.ts)),
             h("span", { className: "mc-role " + m.role }, roleLbl),
@@ -252,7 +257,13 @@
                   var n = Object.assign({}, expanded); n[m.id] = !n[m.id]; setExpanded(n);
                 } : null
               }, m.content + (m.truncated ? " \u2026[truncated]" : "")) : null,
-              metrics.length ? h("span", { className: "mc-metrics" }, metrics.join(" \u00b7 ")) : null));
+              metrics.length ? h("span", { className: "mc-metrics" },
+                metrics.map(function (mt, i) {
+                  var o = typeof mt === "string" ? { text: mt } : mt;
+                  return h("span", { key: i, className: o.est ? "mc-metric-est" : "",
+                    title: o.title || "" },
+                    (i ? " \u00b7 " : "") + o.text);
+                })) : null));
         }).reverse()),
         h("div", { className: "mc-footer" },
           s.data.counters.shown + " messages shown",
@@ -265,7 +276,18 @@
           s.data.counters.meta_hidden
             ? " \u00b7 " + s.data.counters.meta_hidden + " internal meta rows hidden (counted, not shown)" : "",
           " \u00b7 \u03a3 tok in/out/reasoning: " + tok(s.data.session.in_tok) + "/"
-            + tok(s.data.session.out_tok) + "/" + tok(s.data.session.reas_tok))));
+            + tok(s.data.session.out_tok) + "/" + tok(s.data.session.reas_tok),
+          (function () {
+            var ses = s.data.session, ts = s.data.token_semantics || {};
+            var bits = [];
+            if (ses.api_calls)
+              bits.push("API calls: " + ses.api_calls + " (\u2248" + tok(ses.tok_per_call_in)
+                + " in / " + tok(ses.tok_per_call_out) + " out per call)");
+            if (!ts.engine_populated && ts.estimated_rows_shown)
+              bits.push("per-msg tk \u2248 estimated (" + tok(ts.estimated_total_visible)
+                + " total visible)");
+            return bits.length ? " \u00b7 " + bits.join(" \u00b7 ") : "";
+          })())));
   }
 
   // ── root ──────────────────────────────────────────────────────────────
