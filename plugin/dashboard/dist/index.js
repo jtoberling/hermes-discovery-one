@@ -40,6 +40,12 @@
     return p(dt.getMonth() + 1) + "-" + p(dt.getDate()) + " "
       + p(dt.getHours()) + ":" + p(dt.getMinutes());
   }
+  function fmtGap(g) {
+    if (g < 2000) return "+" + g + "ms";
+    if (g < 120000) return "+" + Math.round(g / 1000) + "s";
+    if (g < 3600000) return "+" + Math.round(g / 60000) + "m";
+    return "+" + (g / 3600000).toFixed(1) + "h";
+  }
   function tok(n) {
     n = n || 0;
     if (n >= 1e6) return (n / 1e6).toFixed(1) + "M";
@@ -222,7 +228,7 @@
           var long = (m.content || "").length > 220;
           var ta = m.tool_args || [];
           var metrics = [];
-          if (m.gap_ms != null) metrics.push(m.gap_ms < 2000 ? "+" + m.gap_ms + "ms" : "+" + (m.gap_ms / 1000).toFixed(1) + "s");
+          if (m.gap_ms != null) metrics.push(fmtGap(m.gap_ms));
           if (m.token_count) metrics.push(tok(m.token_count) + " tk");
           return h("div", { key: m.id, className: "mc-trow" },
             h("span", { className: "mc-tt" }, hhmmss(m.ts)),

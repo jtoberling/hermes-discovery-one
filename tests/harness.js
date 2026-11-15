@@ -44,7 +44,7 @@ const FIXTURES = {
       { id: 0, ts: Date.now()/1000 - 86400 * 2, role: "user", content: "two days ago hello", tool_args: [], tool_name: null, token_count: 7, gap_ms: null },
       { id: 1, ts: Date.now()/1000 - 300, role: "user", content: "szeva", tool_args: [], tool_name: null, token_count: 9, gap_ms: null },
       { id: 2, ts: Date.now()/1000 - 299, role: "assistant", content: "", tool_args: [{ name: "terminal", args: '{"command":"ls -la"}', args_len: 22, args_trunc: false }], tool_name: null, token_count: 120, gap_ms: 1000 },
-      { id: 3, ts: Date.now()/1000 - 298, role: "tool", content: "x".repeat(500), tool_args: [], tool_name: "terminal", token_count: 512, gap_ms: 2500 }],
+      { id: 3, ts: Date.now()/1000 - 298, role: "tool", content: "x".repeat(500), tool_args: [], tool_name: "terminal", token_count: 512, gap_ms: 6850000 }],
     counters: { shown: 3, meta_hidden: 1 }}};
 
 function fetchJSON(url) {
@@ -146,6 +146,8 @@ function report(label) {
   // metrics: gap + tokens present, footer sigma
   const mets = document.querySelector(".mc-metrics");
   if (!mets || !/tk/.test(mets.textContent)) problems.push("metrics missing: " + (mets && mets.textContent));
+  if (!/\+1\.9h/.test(document.querySelector(".mc-timeline").textContent))
+    problems.push("hour-scale gap not humanized");
   if (!document.querySelector(".mc-footer").textContent.includes("\u03a3 tok"))
     problems.push("footer sigma tokens missing");
   // visual-enhancement controls

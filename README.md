@@ -1,125 +1,148 @@
-# Mission Control — Hermes Dashboard Plugin
+# Mission Control
 
-A hierarchical drill-down tab for the [Hermes Agent](https://hermes-agent.nousresearch.com)
-web dashboard: **fleet → profile → session → message timeline**, backed by
-read-only queries against each profile's `state.db`.
+**See what your Hermes agents are actually doing — in one tab.**
 
-Born from an audit of the `hermes-activity.sh` CLI prototype: every bug it had
-(window leaks, counter inflation, unquoted SQL, missing validation) is closed
-here, and the semantics are honest — counters distinguish *shown*,
-*hidden-by-window*, and *internal meta rows*.
+Mission Control is a dashboard plugin for [Hermes Agent](https://hermes-agent.nousresearch.com)
+that turns your session store into an instant observability layer: every
+profile, every session, every message, every tool call — drilled down exactly
+as far as you care, refreshed continuously, and never lying to you about what
+it counted.
 
-*(Screenshot contributions welcome — the tab speaks for itself.)*
+No agents of its own, no database of its own, no guesswork. Just a read-only
+lens over the state your agents already write.
 
-## Features
+## Fleet at a glance
 
-- **Fleet view** — one card per Hermes profile: gateway state, platform
-  connectivity chips, last activity, session/open/message/token counts.
-- **Session list** — newest-first, time window (5m…All), free-text filter over
-  peer/title/user, per-session message/tool/token counters, and an
-  **honest state badge** (`active` / `idle` / `open` / `ended` / `handoff`),
-  derived strictly from stored columns — no fictional statuses.
-- **Message timeline** — newest-first, per-message timing gaps (`+2.5s`),
-  token counts, expandable **tool-call arguments** (pretty-printed JSON),
-  role-visibility pills, long-body clamp/expand.
-- **Live refresh** — central ticker with selectable interval
-  (15s / 30s / 1m / 5m / **Off**), manual ⟳ Refresh on every view,
-  last-update stamp.
-- **View preferences** — font size (S/M/L, true proportional scaling),
-  density (cozy/compact); persisted in `localStorage`.
-- **Safety posture** — SQLite opened `mode=ro` with `busy_timeout` (safe next
-  to a live gateway), fully parameterized SQL, regex-validated profile names,
-  `session_meta` rows counted but never rendered.
+Are your gateways up? Which profiles are talking to whom? Where did the
+tokens go this week?
 
-## Requirements
+![Fleet](docs/img/fleet.png)
 
-- Hermes Agent with the web dashboard (`hermes dashboard`), any recent version.
-- The dashboard process must be able to read `~/.hermes/**/state.db`
-  (read-only is sufficient).
-- No build step: the frontend is a hand-written ES5-safe IIFE using the
-  official plugin SDK (`window.__HERMES_PLUGIN_SDK__`). No npm dependencies
-  ship with the plugin.
+Each profile card packs gateway state, live platform connectivity, channel
+mix (Matrix, Telegram, Signal, cron, kanban, TUI…), open-session pressure and
+token burn — the fifteen seconds of morning triage, done.
 
-## Installation
+## Sessions with a pulse
 
-1. Copy the plugin into place:
-   ```bash
-   ./install.sh            # rsyncs plugin/dashboard/ → ~/.hermes/plugins/mission-control/dashboard/
-   ```
-2. Grant consent (opt-in gate, see GHSA-mcfc-hp25-cjv7):
-   ```bash
-   hermes plugins enable mission-control
-   ```
-3. Mount the API routes (routes mount **only at process startup**):
-   ```bash
-   systemctl --user restart hermes-dashboard   # adjust unit name to your setup
-   ```
-4. Open the dashboard, hard-refresh (**Ctrl+Shift+R**) — the *Mission Control*
-   tab appears in the sidebar. UI-only changes (`dist/*`) hot-load; any change
-   to `plugin_api.py` or `manifest.json` requires the restart again.
+Find the session in seconds — filter by window, peer or title — and read its
+state at a glance. States are derived strictly from what the engine recorded
+(`ended_at`, `end_reason`, handoffs, activity recency). No invented “typing…”
+ghosts; if the engine says *“receiving stream response”*, you see that — not
+a fabrication.
 
-Uninstall: `hermes plugins disable mission-control`, remove
-`~/.hermes/plugins/mission-control/`, restart the dashboard.
+![Sessions](docs/img/profile.png)
 
-## Repository layout
+## Timelines that answer *what happened, and how long it took*
+
+Newest-first, cross-day aware, with per-message timing gaps (`+2.3s`,
+`+1.9h`), token counts, and one click from a tool chip to the **exact
+arguments** your agent sent. Role pills fold away the noise; the footer
+reconciles every row — shown, filtered, hidden — so the numbers always add up.
+
+![Timeline](docs/img/session.png)
+![Tool call arguments](docs/img/session-tools.png)
+
+## Why you’ll keep it installed
+
+- **Zero-risk by design** — read-only SQLite (`mode=ro`), fully parameterized
+  SQL, validated inputs. Safe beside a live gateway; it cannot mutate your
+  state.
+- **Continuous awareness** — auto-refresh cadence you control
+  (15s → Off), with a visible countdown and last-update stamp. No stale truths.
+- **Comfort that sticks** — font size, density and refresh preference persist
+  across reloads.
+- **Honest counters** — every filtered-out row is accounted for. If a number
+  moved, you can explain why.
+- **Tiny footprint** — one Python file, one dependency-free JS bundle, no
+  build step, no telemetry, no outbound calls.
+
+## See it before you install it
+
+The repository ships an **offline demo** rendering the *shipping bundle*
+against fully synthetic fixture data — no Hermes installation required:
+
+```bash
+git clone https://github.com/jtoberling/hermes-mission-control
+cd hermes-mission-control
+python3 -m http.server 8123
+# open http://127.0.0.1:8123/docs/demo/demo.html
+```
+
+Click through the entire product — fleet, sessions, timelines, tool
+arguments, filters, refresh controls — before it ever touches your data.
+
+## Install (into Hermes, ~60 seconds)
+
+```bash
+./install.sh                                  # place files under ~/.hermes/plugins/
+hermes plugins enable mission-control         # explicit consent gate (GHSA-mcfc-hp25-cjv7)
+systemctl --user restart hermes-dashboard     # API routes mount at startup
+```
+
+Hard-refresh the dashboard (**Ctrl+Shift+R**) → **Mission Control** appears in
+the sidebar. UI-only updates hot-load; `plugin_api.py` / `manifest.json`
+changes need the restart. Uninstall: `hermes plugins disable mission-control`,
+delete `~/.hermes/plugins/mission-control/`, restart.
+
+Requires a Hermes Agent web dashboard that can read `~/.hermes/**/state.db`
+(read-only is sufficient).
+
+## Requirements & internals
+
+- Frontend: hand-written ES5-safe IIFE on the official plugin SDK
+  (`window.__HERMES_PLUGIN_SDK__`) — deliberately **no build step**, no npm
+  dependencies in the shipped artifact.
+- Backend: a single FastAPI router mounted at `/api/plugins/mission-control/`.
 
 ```
 plugin/dashboard/
   manifest.json      plugin descriptor (tab, entry, css, api)
-  plugin_api.py      FastAPI router, mounted at /api/plugins/mission-control/
-  dist/index.js      frontend (React via plugin SDK, no build step)
-  dist/style.css     styles (typography in em — enables S/M/L scaling)
-install.sh           rsync deploy to ~/.hermes/plugins/
-tests/harness.js     jsdom + real React 19 regression harness
-design/              original standalone mockup (template.html + generator)
+  plugin_api.py      FastAPI router
+  dist/index.js      frontend bundle
+  dist/style.css     styles (em typography → true S/M/L scaling)
+docs/demo/           offline demo (synthetic fixtures, vendored React)
+docs/img/            screenshots used above
+tests/harness.js     jsdom + real-React regression harness
+design/              original standalone mockup
 ```
 
-## Development & verification loop
+## Quality, kept honest
 
-Edit the workbench copy, verify, deploy — never deploy untested:
+Every change is gated by two automated checks before it ships:
 
-1. **API** — FastAPI `TestClient` against `plugin_api.py` (no auth involved,
-   exercises routes/SQL/param renames) using the hermes-agent venv python.
-2. **UI** — `BUNDLE=<path-to-dist/index.js> node tests/harness.js`: drives the
-   IIFE through fixture data in jsdom with the *real* React from the dashboard
-   web build, walks fleet → profile → session, clicks every control, asserts
-   zero console problems. Fixtures and assertions change **together**.
-3. `./install.sh`; restart the dashboard **only** if `plugin_api.py` or
-   `manifest.json` changed.
-4. Commit only after both checks pass.
+1. **Backend** — FastAPI `TestClient` exercises every route against real
+   SQLite semantics (run with the hermes-agent venv python).
+2. **Frontend** — `BUNDLE=plugin/dashboard/dist/index.js node tests/harness.js`
+   walks all three levels, clicks every control, and fails on a single console
+   error. Fixtures and assertions change **together**.
+
+More ground rules in [CONTRIBUTING.md](CONTRIBUTING.md); release history in
+[CHANGELOG.md](CHANGELOG.md).
 
 ## Troubleshooting
 
-- **"Error: Plugin not found" on the page** — usually *not* a broken plugin.
-  Most likely the plugin is missing from `plugins.enabled` (consent gate), or
-  a request used a **reserved query key**. `profile` is a gateway-reserved
-  parameter: sending `?profile=X` scopes the request to profile X's own plugin
-  set and 404s if the plugin isn't enabled there. This plugin therefore uses
-  `mc_profile`. Never name a query parameter `profile`.
+- **“Error: Plugin not found” on the page** — usually *not* a broken plugin.
+  Most likely it’s missing from `plugins.enabled` (consent gate), or a request
+  used a **reserved query key**: `profile` scopes a request to that profile’s
+  own plugin set and 404s if the plugin isn’t enabled there. This plugin uses
+  `mc_profile`; never name a query parameter `profile`.
 - **Routes 404 after editing `plugin_api.py`** — routes mount at startup only;
-  restart the dashboard service (it is often a **user** unit:
-  `systemctl --user …`, not `sudo systemctl …`).
-- **Blank tab** — check the browser console; classic culprit is invoking a
-  component with a non-object prop (`h(Comp, array)`). Always pass prop
-  objects.
+  restart the dashboard service (often a **user** unit: `systemctl --user …`,
+  not `sudo systemctl …`).
+- **Blank tab** — check the browser console; the classic culprit is invoking a
+  component with a non-object prop. Always `h(Comp, { … })`.
 - **`curl 127.0.0.1:9119` refused / 401** — deployments may bind a LAN address
-  with session-cookie auth. That is not a plugin outage; verify with
-  `TestClient` instead.
-- **Font scaling "does nothing"** — every `font-size` rule must be `em`
-  relative; a single hard-coded `px` defeats root-level scaling.
+  behind session-cookie auth. Not a plugin outage; verify with `TestClient`.
+- **Font scaling “does nothing”** — every `font-size` rule must be `em`
+  relative; one hard-coded `px` defeats root-level scaling.
 
-## Data & privacy
+## Privacy & security
 
-The plugin performs **reads only**, against local SQLite files owned by your
-own Hermes installation. It sends nothing anywhere; all traffic stays on the
-dashboard's own HTTP surface, behind its authentication.
-
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md). All project documentation, comments
-and commit messages are in **English**.
+Read-only local reads, zero network egress, no new attack surface — the
+plugin rides the dashboard’s existing authenticated HTTP interface. Full
+posture in [SECURITY.md](SECURITY.md).
 
 ## License
 
-MIT — see [LICENSE](LICENSE). Inherited from upstream Hermes Agent
-(© 2025 Nous Research); portions © 2026 Janos Toberling.
+MIT — inherited from upstream Hermes Agent (© 2025 Nous Research); portions
+© 2026 Janos Toberling. See [LICENSE](LICENSE).

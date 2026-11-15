@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mission Control — offline demo (synthetic data)</title>
+<link rel="stylesheet" href="../../plugin/dashboard/dist/style.css">
+<style>
+  /* Stand-in for the Hermes dashboard theme (dark) */
+  :root{
+    --color-background:#0d1117; --color-card:#161b22; --color-border:#30363d;
+    --color-foreground:#e6edf3; --color-primary:#6c8cff; --color-ring:#6c8cff;
+    --color-accent:#6c8cff; --color-muted:#8b949e; --color-muted-foreground:#8b949e;
+    --color-success:#4ade80; --color-warning:#ffd479; --color-destructive:#ff6b6b;
+    --font-mono:ui-monospace,SFMono-Regular,Menlo,monospace; --radius:10px;
+    color-scheme:dark;}
+  html,body{margin:0;background:var(--color-background);color:var(--color-foreground);
+    font:14px/1.5 -apple-system,"Segoe UI",Roboto,Ubuntu,sans-serif}
+  .shell{max-width:1180px;margin:0 auto;padding:28px 22px}
+  .banner{font-size:12px;opacity:.65;margin-bottom:18px;border:1px dashed var(--color-border);
+    border-radius:8px;padding:6px 12px}
+  .banner b{color:var(--color-warning)}
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="banner"><b>DEMO</b> — synthetic data only. Renders the shipping
+    plugin bundle (<code>plugin/dashboard/dist/index.js</code>) against fixture data;
+    no Hermes state is read.</div>
+  <div id="root"></div>
+</div>
+<script src="./vendor/react.production.min.js"></script>
+<script src="./vendor/react-dom.production.min.js"></script>
+<script>
+// ── Synthetic fixtures (fictional profiles, peers, titles, counts) ──────────
+var NOW = Date.now()/1000;
+var FIXTURES = {
+  overview: { version: "0.2.0", profiles: [
+    { name: "atlas", is_default: true, has_db: true,
+      gateway: { state: "running", active_agents: 2, version: "0.9.x",
+        platforms: { matrix: { state: "connected", error: false },
+                     telegram: { state: "connected", error: false },
+                     webhook: { state: "stopped", error: true } } },
+      last_active: NOW - 95,
+      counts: { sessions: 287, messages: 18420, in_tok: 9421000, out_tok: 736000, open: 31 },
+      sources: [ {src:"cron",n:121},{src:"matrix",n:78},{src:"telegram",n:41},
+                 {src:"tui",n:12},{src:"kanban",n:9},{src:"cli",n:6} ] },
+    { name: "scout", is_default: false, has_db: true,
+      gateway: { state: "running", active_agents: 1, version: "0.9.x",
+        platforms: { matrix: { state: "connected", error: false },
+                     signal: { state: "connected", error: false } } },
+      last_active: NOW - 640,
+      counts: { sessions: 143, messages: 9012, in_tok: 4102000, out_tok: 311000, open: 12 },
+      sources: [ {src:"cron",n:66},{src:"matrix",n:40},{src:"kanban",n:22},{src:"signal",n:9} ] },
+    { name: "forge", is_default: false, has_db: true,
+      gateway: { state: "stopped", active_agents: 0, version: "0.8.x", platforms: {} },
+      last_active: NOW - 91000,
+      counts: { sessions: 58, messages: 2205, in_tok: 903000, out_tok: 88000, open: 4 },
+      sources: [ {src:"kanban",n:30},{src:"oneshot",n:14},{src:"tui",n:7} ] },
+    { name: "nightwatch", is_default: false, has_db: true,
+      gateway: { state: "running", active_agents: 1, version: "0.9.x",
+        platforms: { cron: { state: "connected", error: false } } },
+      last_active: NOW - 3300,
+      counts: { sessions: 96, messages: 3310, in_tok: 1510000, out_tok: 96000, open: 2 },
+      sources: [ {src:"cron",n:88},{src:"oneshot",n:8} ] } ] },
+  sessions: { profile: "atlas", window_min: 1440, user_filter: "", sessions: [
+    { id: "s-demo-1", title: "Quarterly revenue digest drafting", peer: "alice",
+      src: "matrix", model: "big-model", last: NOW - 90, msgs: 64, tools: 31,
+      in_tok: 128000, out_tok: 9400, state: "active", state_note: "receiving stream response…" },
+    { id: "s-demo-2", title: "Nightly warehouse health patrol", peer: null,
+      src: "cron", model: "big-model", last: NOW - 5400, msgs: 18, tools: 12,
+      in_tok: 41000, out_tok: 2100, state: "ended", state_note: "cron_complete" },
+    { id: "s-demo-3", title: "Roadmap grooming with team-core", peer: "bob",
+      src: "telegram", model: "fast-model", last: NOW - 300, msgs: 41, tools: 9,
+      in_tok: 77000, out_tok: 5300, state: "active", state_note: null },
+    { id: "s-demo-4", title: "Ticket triage sweep", peer: null,
+      src: "kanban", model: "fast-model", last: NOW - 1200, msgs: 27, tools: 14,
+      in_tok: 52000, out_tok: 3100, state: "idle", state_note: null },
+    { id: "s-demo-5", title: "Ad-hoc: rewrite release notes", peer: "dora",
+      src: "tui", model: "big-model", last: NOW - 86000, msgs: 12, tools: 3,
+      in_tok: 21000, out_tok: 1800, state: "ended", state_note: "cli_close" } ] },
+  messages: {
+    session: { id: "s-demo-1", title: "Quarterly revenue digest drafting", peer: "alice",
+      src: "matrix", model: "big-model", last: NOW - 90,
+      declared_msgs: 64, declared_tools: 31, in_tok: 128000, out_tok: 9400, reas_tok: 4200 },
+    profile: "atlas", window_min: 1440, scope: "session",
+    messages: [
+      { id: 1, ts: NOW - 7200, role: "user", content: "Please draft the Q3 revenue digest: top movers, churn risks, and the APAC anomaly we discussed.", tool_args: [], tool_name: null, token_count: 38, gap_ms: null },
+      { id: 2, ts: NOW - 7197, role: "assistant", content: "", tool_args: [ { name: "terminal", args: '{\n "command": "psql -h dw.internal -c \\"select quarter, region, sum(revenue) from sales.grouped group by 1,2\\""\n}', args_len: 118, args_trunc: false } ], tool_name: null, token_count: 210, gap_ms: 3000 },
+      { id: 3, ts: NOW - 7191, role: "tool", content: "quarter | region | sum\n---------+--------+-------------\nQ3       | EMEA   |  4,102,880\nQ3       | APAC   |  1,204,300\nQ3       | AMER   |  6,880,410\n(3 rows)", tool_args: [], tool_name: "terminal", token_count: 190, gap_ms: 6000 },
+      { id: 4, ts: NOW - 7180, role: "assistant", content: "", tool_args: [ { name: "web_search", args: '{\n "query": "APAC currency volatility September impact on SaaS renewals"\n}', args_len: 82, args_trunc: false } ], tool_name: null, token_count: 175, gap_ms: 11000 },
+      { id: 5, ts: NOW - 7170, role: "tool", content: "1. FX watch: September swings compressed effective renewal values...\n2. Analyst note: regional bookings held while reported revenue dipped...\n3. Sector survey: 62% of respondents renewed on original terms...", tool_args: [], tool_name: "web_search", token_count: 640, gap_ms: 10000 },
+      { id: 6, ts: NOW - 7150, role: "assistant", content: "Here is the draft digest.\n\nTop movers: AMER led growth (+12.4% QoQ) on two enterprise renewals; EMEA flat; APAC declined 8.1% in reported terms.\n\nChurn risks: mid-market cohort 2024-H2 shows a softening net-logo at 91%, concentrated in two verticals.\n\nThe APAC anomaly: bookings actually rose 3.2% — the dip is FX translation, not demand. Recommend presenting constant-currency alongside reported figures, with the reconciliation appendix attached. I can spin up the charts next if useful.", tool_args: [], tool_name: null, token_count: 512, gap_ms: 20000 },
+      { id: 7, ts: NOW - 300, role: "user", content: "Great — now add the constant-currency table and highlight the two risky verticals by name.", tool_args: [], tool_name: null, token_count: 24, gap_ms: 6850000 } ],
+    counters: { shown: 7, meta_hidden: 2 } } };
+
+function fetchJSON(url) {
+  if (url.indexOf("/overview") >= 0) return Promise.resolve(FIXTURES.overview);
+  if (url.indexOf("/sessions?") >= 0) return Promise.resolve(FIXTURES.sessions);
+  if (url.indexOf("/messages?") >= 0) {
+    var scope = (url.match(/[?&]scope=([^&]+)/) || [, "session"])[1];
+    return Promise.resolve(Object.assign(JSON.parse(JSON.stringify(FIXTURES.messages)),
+      { scope: scope }));
+  }
+  return Promise.reject(new Error("unexpected url " + url));
+}
+
+window.__HERMES_PLUGIN_SDK__ = {
+  sdkVersion: 1, React: React,
+  hooks: { useState: React.useState, useEffect: React.useEffect,
+           useMemo: React.useMemo, useCallback: React.useCallback, useRef: React.useRef },
+  fetchJSON: fetchJSON,
+  utils: { timeAgo: function (t) {
+    var d = Date.now()/1000 - t;
+    if (d < 60) return Math.floor(d) + "s ago";
+    if (d < 3600) return Math.floor(d/60) + "m ago";
+    if (d < 86400) return Math.floor(d/3600) + "h ago";
+    return Math.floor(d/86400) + "d ago"; } },
+  components: {} };
+var REGISTRY = {};
+window.__HERMES_PLUGINS__ = { register: function (n, c) { REGISTRY[n] = c; }, registerSlot: function () {} };
+</script>
+<script src="../../plugin/dashboard/dist/index.js"></script>
+<script>
+ReactDOM.createRoot(document.getElementById("root"))
+  .render(React.createElement(REGISTRY["mission-control"]));
+</script>
+</body>
+</html>

@@ -7,6 +7,11 @@ versions follow SemVer.
 ## [Unreleased]
 
 ### Added
+- **Offline demo page** (`docs/demo/demo.html`): the shipping bundle rendered
+  against synthetic fixtures — try the product without a Hermes install.
+- README rewritten with screenshots sourced from the synthetic demo.
+- **Human-readable timing gaps**: milliseconds → seconds → minutes → hours
+  (`+6850.0s` became `+1.9h`).
 - **Channel display**: colored source chips (`matrix`, `telegram`, `signal`,
   `kanban`, `cron`, `tui`, `subagent`, `oneshot`, `cli`, `local`, …) on
   profile rows and the session toolbar, plus per-profile channel breakdown
