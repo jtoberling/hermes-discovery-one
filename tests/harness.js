@@ -39,6 +39,7 @@ const FIXTURES = {
       in_tok: 45000, out_tok: 3100, reas_tok: 900 },
     profile: "default", window_min: 1440, scope: "window",
     messages: [
+      { id: 0, ts: Date.now()/1000 - 86400 * 2, role: "user", content: "two days ago hello", tool_args: [], tool_name: null, token_count: 7, gap_ms: null },
       { id: 1, ts: Date.now()/1000 - 300, role: "user", content: "szeva", tool_args: [], tool_name: null, token_count: 9, gap_ms: null },
       { id: 2, ts: Date.now()/1000 - 299, role: "assistant", content: "", tool_args: [{ name: "terminal", args: '{"command":"ls -la"}', args_len: 22, args_trunc: false }], tool_name: null, token_count: 120, gap_ms: 1000 },
       { id: 3, ts: Date.now()/1000 - 298, role: "tool", content: "x".repeat(500), tool_args: [], tool_name: "terminal", token_count: 512, gap_ms: 2500 }],
@@ -105,6 +106,19 @@ function report(label) {
   const firstRow = document.querySelector(".mc-trow .mc-role");
   if (!firstRow || !/terminal/i.test(firstRow.textContent))
     problems.push("timeline not newest-first, first role=" + (firstRow && firstRow.textContent));
+  // cross-day timestamps carry a date, same-day rows are pure clock
+  const ttCells = [...document.querySelectorAll(".mc-trow")].reduce((acc, r) => {
+    const body = r.querySelector(".mc-body");
+    acc.push({ text: r.querySelector(".mc-tt").textContent, body: body ? body.textContent : "" });
+    return acc;
+  }, []);
+  const oldCell = ttCells.find(c => /two days ago/.test(c.body));
+  if (!oldCell) problems.push("cross-day fixture row not rendered");
+  else if (!/^\d{2}-\d{2} \d{2}:\d{2}$/.test(oldCell.text.trim()))
+    problems.push("cross-day row lacks date: '" + oldCell.text + "'");
+  const todayCell = ttCells.find(c => /^szeva/.test(c.body));
+  if (todayCell && !/^\d{2}:\d{2}:\d{2}$/.test(todayCell.text.trim()))
+    problems.push("same-day row should be clock-only: '" + todayCell.text + "'");
   // default scope must be full history (footer)
   if (!document.querySelector(".mc-footer").textContent.includes("full history"))
     problems.push("default scope is not full-history: " + document.querySelector(".mc-footer").textContent);

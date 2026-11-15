@@ -33,7 +33,12 @@
   function hhmmss(ts) {
     if (!ts) return "?";
     var dt = new Date(ts * 1000), p = function (n) { return (n < 10 ? "0" : "") + n; };
-    return p(dt.getHours()) + ":" + p(dt.getMinutes()) + ":" + p(dt.getSeconds());
+    var now = new Date();
+    var sameDay = dt.getFullYear() === now.getFullYear()
+      && dt.getMonth() === now.getMonth() && dt.getDate() === now.getDate();
+    if (sameDay) return p(dt.getHours()) + ":" + p(dt.getMinutes()) + ":" + p(dt.getSeconds());
+    return p(dt.getMonth() + 1) + "-" + p(dt.getDate()) + " "
+      + p(dt.getHours()) + ":" + p(dt.getMinutes());
   }
   function tok(n) {
     n = n || 0;
