@@ -33,12 +33,13 @@ const FIXTURES = {
     { id: "s2", title: "Second session", peer: null, src: "local",
       model: null, last: Date.now()/1000 - 3600, msgs: 4, tools: 1, in_tok: 10, out_tok: 2 }]},
   messages: { session: { id: "s1", title: "Casual greeting check-in", peer: "jtoberling",
-      src: "matrix", model: "qwen", last: Date.now()/1000 - 60, declared_msgs: 65, declared_tools: 32 },
+      src: "matrix", model: "qwen", last: Date.now()/1000 - 60, declared_msgs: 65, declared_tools: 32,
+      in_tok: 45000, out_tok: 3100, reas_tok: 900 },
     profile: "default", window_min: 1440, scope: "window",
     messages: [
-      { id: 1, ts: Date.now()/1000 - 300, role: "user", content: "szeva", tools: [], tool_name: null },
-      { id: 2, ts: Date.now()/1000 - 299, role: "assistant", content: "", tools: ["terminal"], tool_name: null },
-      { id: 3, ts: Date.now()/1000 - 298, role: "tool", content: "x".repeat(500), tools: [], tool_name: "terminal" }],
+      { id: 1, ts: Date.now()/1000 - 300, role: "user", content: "szeva", tool_args: [], tool_name: null, token_count: 9, gap_ms: null },
+      { id: 2, ts: Date.now()/1000 - 299, role: "assistant", content: "", tool_args: [{ name: "terminal", args: '{"command":"ls -la"}', args_len: 22, args_trunc: false }], tool_name: null, token_count: 120, gap_ms: 1000 },
+      { id: 3, ts: Date.now()/1000 - 298, role: "tool", content: "x".repeat(500), tool_args: [], tool_name: "terminal", token_count: 512, gap_ms: 2500 }],
     counters: { shown: 3, meta_hidden: 1 }}};
 
 function fetchJSON(url) {
@@ -103,6 +104,20 @@ function report(label) {
   // English UI check
   if (/[a-zA-Z]*á|ó|ü|Ű/.test(document.getElementById("root").textContent))
     problems.push("hungarian text leaked: " + document.getElementById("root").textContent.slice(0, 120));
+  // tool args expandable
+  const chip = document.querySelector(".mc-toolchip");
+  if (!chip || !chip.textContent.includes("terminal")) problems.push("no tool chip");
+  else {
+    await React.act(async () => { chip.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true })); });
+    await React.act(async () => { await new Promise(r => setTimeout(r, 20)); });
+    const pre = document.querySelector(".mc-args");
+    if (!pre || !pre.textContent.includes("ls -la")) problems.push("args block missing after chip click");
+  }
+  // metrics: gap + tokens present, footer sigma
+  const mets = document.querySelector(".mc-metrics");
+  if (!mets || !/tk/.test(mets.textContent)) problems.push("metrics missing: " + (mets && mets.textContent));
+  if (!document.querySelector(".mc-footer").textContent.includes("\u03a3 tok"))
+    problems.push("footer sigma tokens missing");
   // scope + window switching
   const btns = [...document.querySelectorAll(".mc-seg button")];
   await React.act(async () => { btns.find(b => b.textContent.trim() === "window only").dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true })); });

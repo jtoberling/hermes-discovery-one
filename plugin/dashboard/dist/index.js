@@ -144,7 +144,7 @@
   function SessionView(props) {
     var p = props.params;
     var url = BASE + "/sessions/" + encodeURIComponent(props.session.id)
-      + "/messages?profile=" + encodeURIComponent(props.profile)
+      + "/messages?mc_profile=" + encodeURIComponent(props.profile)
       + "&w=" + p.w + "&scope=" + p.scope + "&limit=300&_r=" + props.nonce;
     var s = useAsync(url, 0);
     var exp = useState({}), expanded = exp[0], setExpanded = exp[1];
@@ -170,29 +170,44 @@
         h("div", { className: "mc-timeline" }, s.data.messages.map(function (m) {
           var roleLbl = m.role === "tool" && m.tool_name ? m.tool_name : m.role;
           var isOpen = !!expanded[m.id];
+          var argsOpen = !!expanded["a" + m.id];
           var long = (m.content || "").length > 220;
+          var ta = m.tool_args || [];
+          var metrics = [];
+          if (m.gap_ms != null) metrics.push(m.gap_ms < 2000 ? "+" + m.gap_ms + "ms" : "+" + (m.gap_ms / 1000).toFixed(1) + "s");
+          if (m.token_count) metrics.push(tok(m.token_count) + " tk");
           return h("div", { key: m.id, className: "mc-trow" },
             h("span", { className: "mc-tt" }, hhmmss(m.ts)),
             h("span", { className: "mc-role " + m.role }, roleLbl),
             h("div", null,
-              (m.tools || []).map(function (tn, i) {
-                return h("span", { key: i, className: "mc-toolchip" }, "\u2192 " + tn);
-              }),
-              (!m.content && !(m.tools && m.tools.length))
-                ? h("span", { className: "mc-body" }, "(empty)") : null,
+              ta.length ? h("div", { className: "mc-argrow" },
+                ta.map(function (t, i) {
+                  return h("span", { key: i, className: "mc-toolchip",
+                    title: t.args_len > 0 ? "click to show arguments (" + t.args_len + " chars)" : "",
+                    onClick: function (ev) {
+                      ev.stopPropagation();
+                      var n = Object.assign({}, expanded); n["a" + m.id] = !n["a" + m.id]; setExpanded(n);
+                    } }, "\u2192 " + t.name + (t.args_len ? " \u25b8" : ""));
+                }),
+                argsOpen ? h("pre", { className: "mc-args" },
+                  ta.map(function (t) { return "// " + t.name + "\n" + t.args + (t.args_trunc ? " \u2026[args truncated]" : ""); }).join("\n\n")) : null) : null,
+              (!m.content && !ta.length) ? h("span", { className: "mc-body" }, "(empty)") : null,
               m.content ? h("div", {
                 className: "mc-body pre" + (long && !isOpen ? " clamped" : ""),
                 onClick: long ? function () {
                   var n = Object.assign({}, expanded); n[m.id] = !n[m.id]; setExpanded(n);
                 } : null
-              }, m.content + (m.truncated ? " \u2026[truncated]" : "")) : null));
+              }, m.content + (m.truncated ? " \u2026[truncated]" : "")) : null,
+              metrics.length ? h("span", { className: "mc-metrics" }, metrics.join(" \u00b7 ")) : null));
         }).reverse()),
         h("div", { className: "mc-footer" },
           s.data.counters.shown + " messages shown",
           s.data.scope === "window" && s.data.window_min
             ? " \u00b7 window: " + s.data.window_min + " min" : " \u00b7 full history",
           s.data.counters.meta_hidden
-            ? " \u00b7 " + s.data.counters.meta_hidden + " internal meta rows hidden (counted, not shown)" : "")));
+            ? " \u00b7 " + s.data.counters.meta_hidden + " internal meta rows hidden (counted, not shown)" : "",
+          " \u00b7 \u03a3 tok in/out/reasoning: " + tok(s.data.session.in_tok) + "/"
+            + tok(s.data.session.out_tok) + "/" + tok(s.data.session.reas_tok))));
   }
 
   // ── root ──────────────────────────────────────────────────────────────

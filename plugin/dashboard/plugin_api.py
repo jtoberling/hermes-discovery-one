@@ -76,14 +76,28 @@ def _peer_of(uid, origin):
     return None
 
 
-def _tool_labels(raw):
+def _tool_args(raw, clip_len: int = 2000):
+    """Parse tool_calls into [{name, args, args_len, args_trunc}] for display."""
     if not raw:
         return []
     try:
         arr = json.loads(raw)
-        return [c.get("function", {}).get("name", "?") for c in arr]
     except Exception:
-        return ["tool"]
+        return [{"name": "tool", "args": "", "args_len": 0, "args_trunc": False}]
+    out = []
+    for c in arr:
+        fn = c.get("function", {}) if isinstance(c, dict) else {}
+        name = fn.get("name", "?")
+        raw_args = fn.get("arguments")
+        if not isinstance(raw_args, str):
+            raw_args = json.dumps(raw_args, ensure_ascii=False) if raw_args is not None else ""
+        try:  # pretty-print for readability
+            raw_args = json.dumps(json.loads(raw_args), indent=1, ensure_ascii=False)
+        except Exception:
+            pass
+        out.append({"name": name, "args": raw_args[:clip_len],
+                    "args_len": len(raw_args), "args_trunc": len(raw_args) > clip_len})
+    return out
 
 
 def _gateway_info(d: Path) -> dict:
@@ -186,30 +200,34 @@ async def sessions(name: str,
 
 @router.get("/sessions/{sid}/messages")
 async def messages(sid: str,
-                   profile: str = Query(..., min_length=1, max_length=64),
+                   mc_profile: str = Query(..., min_length=1, max_length=64,
+                       description="target profile; renamed from 'profile' which is a reserved gateway query key"),
                    w: int = Query(1440, ge=0, le=20160),
                    scope: str = Query("window", pattern="^(window|session)$"),
                    limit: int = Query(300, ge=1, le=1000),
                    full: bool = Query(False)):
-    d = _resolve_profile(profile)
+    d = _resolve_profile(mc_profile)
     con = _conn(d)
     try:
         cur = con.cursor()
         srow = cur.execute(
             "SELECT id, title, display_name, chat_id, user_id, origin_json,"
             " source, model, COALESCE(last_activity_at,started_at),"
-            " message_count, tool_call_count FROM sessions WHERE id = ?",
+            " message_count, tool_call_count, COALESCE(input_tokens,0),"
+            " COALESCE(output_tokens,0), COALESCE(reasoning_tokens,0)"
+            " FROM sessions WHERE id = ?",
             (sid,)).fetchone()
         if not srow:
             raise HTTPException(status_code=404, detail="session not found")
-        (rsid, title, disp, chat, uid, origin, src, model, last, mc, tc) = srow
+        (rsid, title, disp, chat, uid, origin, src, model, last, mc, tc,
+         itok, otok, rtok) = srow
 
         meta_hidden = cur.execute(
             "SELECT COUNT(*) FROM messages WHERE session_id=? AND role='session_meta'",
             (sid,)).fetchone()[0]
 
-        sql = ("SELECT id, timestamp, role, content, tool_calls, tool_name"
-               " FROM messages WHERE session_id=?")
+        sql = ("SELECT id, timestamp, role, content, tool_calls, tool_name,"
+               " token_count FROM messages WHERE session_id=?")
         args: list = [sid]
         if scope == "window" and w:
             import time
@@ -222,20 +240,26 @@ async def messages(sid: str,
         con.close()
 
     clip_len = 100000 if full else 6000
+    arg_clip = 20000 if full else 2000
     msgs = []
-    for (mid, ts, role, content, tool_calls, tool_name) in rows:
+    prev_ts = None
+    for (mid, ts, role, content, tool_calls, tool_name, tcnt) in rows:
         if role == "session_meta":
             continue  # never displayed; counted in meta_hidden
         body = (content or "").replace("\r", "")
         truncated = len(body) > clip_len
+        gap_ms = int(round((ts - prev_ts) * 1000)) if (prev_ts and ts and ts >= prev_ts) else None
+        prev_ts = ts if (prev_ts is None or (ts and ts >= prev_ts)) else prev_ts
         msgs.append({"id": mid, "ts": ts, "role": role,
                      "content": body[:clip_len], "truncated": truncated,
-                     "tools": _tool_labels(tool_calls), "tool_name": tool_name})
+                     "tool_args": _tool_args(tool_calls, arg_clip),
+                     "tool_name": tool_name, "token_count": tcnt, "gap_ms": gap_ms})
     return {
         "session": {"id": rsid, "title": title or disp or chat or "",
                     "peer": _peer_of(uid, origin), "src": src, "model": model,
-                    "last": last, "declared_msgs": mc, "declared_tools": tc},
-        "profile": profile, "window_min": w, "scope": scope,
+                    "last": last, "declared_msgs": mc, "declared_tools": tc,
+                    "in_tok": itok, "out_tok": otok, "reas_tok": rtok},
+        "profile": mc_profile, "window_min": w, "scope": scope,
         "messages": msgs,
         "counters": {"shown": len(msgs), "meta_hidden": meta_hidden},
     }
