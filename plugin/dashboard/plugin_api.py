@@ -1,0 +1,241 @@
+"""Mission Control dashboard plugin — backend routes.
+
+Mounted at /api/plugins/mission-control/ by the dashboard.
+
+Design rules baked in from the hermes-activity.sh audit:
+  * read-only SQLite URIs + busy_timeout (safe next to a live gateway)
+  * fully parameterized SQL (the -u LIKE interpolation bug is gone)
+  * honest window semantics: caller chooses scope=window|session, the
+    footer counters distinguish shown / hidden-by-window / hidden-meta
+  * real token columns (input/output) instead of SUM(LENGTH(content))
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import sqlite3
+from pathlib import Path
+
+from fastapi import APIRouter, HTTPException, Query
+
+router = APIRouter()
+
+NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+VERSION = "0.1.0"
+
+
+def _hermes_home() -> Path:
+    return Path(os.environ.get("HERMES_HOME") or (Path.home() / ".hermes")).resolve()
+
+
+def _profile_dirs() -> list[tuple[str, Path, bool]]:
+    """[(name, dir, is_default)] mirroring hermes-activity.sh discovery."""
+    home = _hermes_home()
+    out: list[tuple[str, Path, bool]] = []
+    if (home / "state.db").is_file():
+        out.append(("default", home, True))
+    proots = home / "profiles"
+    if proots.is_dir():
+        for d in sorted(proots.iterdir()):
+            if d.is_dir() and not d.name.startswith("."):
+                out.append((d.name, d, False))
+    return out
+
+
+def _resolve_profile(name: str) -> Path:
+    if not NAME_RE.match(name) or ".." in name:
+        raise HTTPException(status_code=400, detail="invalid profile name")
+    for pname, pdir, _ in _profile_dirs():
+        if pname == name:
+            return pdir
+    raise HTTPException(status_code=404, detail=f"profile not found: {name}")
+
+
+def _conn(d: Path) -> sqlite3.Connection:
+    db = d / "state.db"
+    if not db.is_file():
+        raise HTTPException(status_code=404, detail="no state.db for this profile")
+    con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    con.execute("PRAGMA busy_timeout = 3000")
+    return con
+
+
+def _peer_of(uid, origin):
+    if uid and uid.startswith("@"):
+        return uid[1:].split(":")[0]
+    if origin:
+        try:
+            o = json.loads(origin)
+            if o.get("user_name"):
+                return o["user_name"]
+            if o.get("user_id"):
+                return o["user_id"][1:].split(":")[0]
+        except Exception:
+            pass
+    return None
+
+
+def _tool_labels(raw):
+    if not raw:
+        return []
+    try:
+        arr = json.loads(raw)
+        return [c.get("function", {}).get("name", "?") for c in arr]
+    except Exception:
+        return ["tool"]
+
+
+def _gateway_info(d: Path) -> dict:
+    gs = d / "gateway_state.json"
+    out = {"state": None, "active_agents": None, "version": None, "platforms": {}}
+    if gs.is_file():
+        try:
+            g = json.loads(gs.read_text(encoding="utf-8"))
+            out["state"] = g.get("gateway_state")
+            out["active_agents"] = g.get("active_agents")
+            out["version"] = g.get("code_version")
+            for p, info in (g.get("platforms") or {}).items():
+                out["platforms"][p] = {
+                    "state": info.get("state"),
+                    "error": bool(info.get("error_message")),
+                }
+        except Exception:
+            pass
+    return out
+
+
+@router.get("/health")
+async def health():
+    return {"ok": True, "plugin": "mission-control", "version": VERSION,
+            "hermes_home": str(_hermes_home())}
+
+
+@router.get("/overview")
+async def overview():
+    profiles = []
+    for name, d, is_default in _profile_dirs():
+        entry = {
+            "name": name, "is_default": is_default,
+            "gateway": _gateway_info(d), "has_db": (d / "state.db").is_file(),
+            "last_active": None,
+            "counts": {"sessions": 0, "messages": 0, "in_tok": 0, "out_tok": 0},
+        }
+        if entry["has_db"]:
+            con = _conn(d)
+            try:
+                cur = con.cursor()
+                r = cur.execute(
+                    "SELECT MAX(COALESCE(last_activity_at,started_at)) FROM sessions"
+                ).fetchone()
+                entry["last_active"] = r[0] if r and r[0] else None
+                r = cur.execute(
+                    "SELECT COUNT(*), COALESCE(SUM(message_count),0),"
+                    " COALESCE(SUM(input_tokens),0), COALESCE(SUM(output_tokens),0)"
+                    " FROM sessions"
+                ).fetchone()
+                entry["counts"] = {"sessions": r[0], "messages": r[1],
+                                   "in_tok": r[2], "out_tok": r[3]}
+            finally:
+                con.close()
+        profiles.append(entry)
+    return {"profiles": profiles, "version": VERSION}
+
+
+@router.get("/profiles/{name}/sessions")
+async def sessions(name: str,
+                   w: int = Query(1440, ge=0, le=20160),
+                   u: str = Query("", max_length=200),
+                   limit: int = Query(50, ge=1, le=200)):
+    d = _resolve_profile(name)
+    sql = ("SELECT id, title, display_name, chat_id, user_id, origin_json, source,"
+           " model, COALESCE(last_activity_at,started_at) AS last,"
+           " message_count, tool_call_count,"
+           " COALESCE(input_tokens,0), COALESCE(output_tokens,0)"
+           " FROM sessions")
+    args: list = []
+    where = []
+    if w:
+        import time
+        where.append("COALESCE(last_activity_at,started_at) >= ?")
+        args.append(time.time() - w * 60)
+    if u:
+        # parameterized LIKE — closes the injection/quoting hole of the CLI tool
+        where.append("(COALESCE(user_id,'') LIKE ? OR COALESCE(origin_json,'')"
+                     " LIKE ? OR COALESCE(title,'') LIKE ? OR COALESCE(display_name,'') LIKE ?)")
+        pat = f"%{u}%"
+        args.extend([pat, pat, pat, pat])
+    if where:
+        sql += " WHERE " + " AND ".join(where)
+    sql += " ORDER BY COALESCE(last_activity_at,started_at) DESC LIMIT ?"
+    args.append(limit)
+    con = _conn(d)
+    try:
+        rows = con.execute(sql, args).fetchall()
+    finally:
+        con.close()
+    out = []
+    for (sid, title, disp, chat, uid, origin, src, model, last,
+         mc, tc, itok, otok) in rows:
+        out.append({"id": sid, "title": title or disp or chat or "",
+                    "peer": _peer_of(uid, origin), "src": src, "model": model,
+                    "last": last, "msgs": mc or 0, "tools": tc or 0,
+                    "in_tok": itok, "out_tok": otok})
+    return {"profile": name, "window_min": w, "user_filter": u, "sessions": out}
+
+
+@router.get("/sessions/{sid}/messages")
+async def messages(sid: str,
+                   profile: str = Query(..., min_length=1, max_length=64),
+                   w: int = Query(1440, ge=0, le=20160),
+                   scope: str = Query("window", pattern="^(window|session)$"),
+                   limit: int = Query(300, ge=1, le=1000),
+                   full: bool = Query(False)):
+    d = _resolve_profile(profile)
+    con = _conn(d)
+    try:
+        cur = con.cursor()
+        srow = cur.execute(
+            "SELECT id, title, display_name, chat_id, user_id, origin_json,"
+            " source, model, COALESCE(last_activity_at,started_at),"
+            " message_count, tool_call_count FROM sessions WHERE id = ?",
+            (sid,)).fetchone()
+        if not srow:
+            raise HTTPException(status_code=404, detail="session not found")
+        (rsid, title, disp, chat, uid, origin, src, model, last, mc, tc) = srow
+
+        meta_hidden = cur.execute(
+            "SELECT COUNT(*) FROM messages WHERE session_id=? AND role='session_meta'",
+            (sid,)).fetchone()[0]
+
+        sql = ("SELECT id, timestamp, role, content, tool_calls, tool_name"
+               " FROM messages WHERE session_id=?")
+        args: list = [sid]
+        if scope == "window" and w:
+            import time
+            sql += " AND timestamp >= ?"
+            args.append(time.time() - w * 60)
+        sql += " ORDER BY id DESC LIMIT ?"
+        args.append(limit)
+        rows = cur.execute(sql, args).fetchall()[::-1]
+    finally:
+        con.close()
+
+    clip_len = 100000 if full else 6000
+    msgs = []
+    for (mid, ts, role, content, tool_calls, tool_name) in rows:
+        if role == "session_meta":
+            continue  # never displayed; counted in meta_hidden
+        body = (content or "").replace("\r", "")
+        truncated = len(body) > clip_len
+        msgs.append({"id": mid, "ts": ts, "role": role,
+                     "content": body[:clip_len], "truncated": truncated,
+                     "tools": _tool_labels(tool_calls), "tool_name": tool_name})
+    return {
+        "session": {"id": rsid, "title": title or disp or chat or "",
+                    "peer": _peer_of(uid, origin), "src": src, "model": model,
+                    "last": last, "declared_msgs": mc, "declared_tools": tc},
+        "profile": profile, "window_min": w, "scope": scope,
+        "messages": msgs,
+        "counters": {"shown": len(msgs), "meta_hidden": meta_hidden},
+    }

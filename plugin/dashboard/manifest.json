@@ -1,0 +1,14 @@
+{
+  "name": "mission-control",
+  "label": "Mission Control",
+  "description": "Hierarchikus drilldown a profileok session-jeibe: flotta -> profil -> session -> idovalonal. Olvastott state.db, javitott ablakszemantika.",
+  "icon": "Activity",
+  "version": "0.1.0",
+  "tab": {
+    "path": "/mission-control",
+    "position": "end"
+  },
+  "entry": "dist/index.js",
+  "css": "dist/style.css",
+  "api": "plugin_api.py"
+}
