@@ -4,19 +4,20 @@
 .mc-title{font-size:1.3em;font-weight:650}
 .mc-sub{font-size:.86em;color:var(--color-muted-foreground,var(--color-muted,#888))}
 .mc-crumbs{display:flex;align-items:center;gap:6px;margin:8px 0 14px;flex-wrap:wrap}
-.mc-crumb{background:none;border:none;color:var(--color-primary);cursor:pointer;font-size:.93em;padding:0}
+.mc-crumb{background:none;border:none;color:var(--color-primary);cursor:pointer;font-size:1em;padding:5px 8px;border-radius:7px}
+.mc-crumb:hover{background:color-mix(in srgb,var(--color-primary) 12%,transparent)}
 .mc-crumb.cur{color:var(--color-muted-foreground,#888);cursor:default}
 .mc-sep{opacity:.5}
 .mc-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
 .mc-seg{display:inline-flex;border:1px solid var(--color-border);border-radius:var(--radius,10px);overflow:hidden}
-.mc-seg button{padding:4px 11px;font-size:.86em;background:none;border:none;cursor:pointer;color:inherit;opacity:.65}
+.mc-seg button{padding:6px 14px;font-size:.9em;background:none;border:none;cursor:pointer;color:inherit;opacity:.65;min-height:30px}
 .mc-seg button.on{background:color-mix(in srgb,var(--color-primary) 15%,transparent);opacity:1}
-.mc-toggle-lbl{font-size:.86em;opacity:.7}
-.mc-auto-lbl{font-size:.86em;opacity:.7;margin-left:4px}
-.mc-search{border:1px solid var(--color-border);border-radius:var(--radius,10px);padding:4px 11px;font-size:.93em;
-  background:var(--color-background);width:220px}
-.mc-navbtn{border:1px solid var(--color-border);border-radius:var(--radius,10px);padding:3px 11px;font-size:.86em;
-  background:none;cursor:pointer;color:inherit}
+.mc-toggle-lbl{font-size:.9em;opacity:.7}
+.mc-auto-lbl{font-size:.9em;opacity:.7;margin-left:4px}
+.mc-search{border:1px solid var(--color-border);border-radius:var(--radius,10px);padding:6px 12px;font-size:.95em;
+  background:var(--color-background);width:220px;min-height:30px}
+.mc-navbtn{border:1px solid var(--color-border);border-radius:var(--radius,10px);padding:6px 13px;font-size:.9em;
+  background:none;cursor:pointer;color:inherit;min-height:30px}
 .mc-navbtn:disabled{opacity:.35;cursor:default}
 .mc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:var(--mc-gap)}
 .mc-card{background:var(--color-card);border:1px solid var(--color-border);border-radius:var(--radius,10px);
@@ -31,6 +32,15 @@
 .mc-chip{font-size:.79em;border:1px solid var(--color-border);border-radius:99px;padding:0 9px;opacity:.8}
 .mc-chip.ok{color:var(--color-success,#4ade80)}
 .mc-chip.err{color:var(--color-destructive,#ff6b6b)}
+.mc-chip.attn{color:var(--color-warning,#ffd479);border-color:color-mix(in srgb,var(--color-warning,#ffd479) 55%,transparent)}
+.mc-chip.stale{opacity:.35;font-style:italic}
+.mc-status{margin-left:auto;font-size:.72em;font-weight:700;letter-spacing:.05em;text-transform:uppercase;
+  padding:2px 9px;border-radius:99px;border:1px solid var(--color-border);opacity:.85;white-space:nowrap}
+.mc-status.running{color:var(--color-success,#4ade80);border-color:color-mix(in srgb,var(--color-success,#4ade80) 50%,transparent)}
+.mc-status.stopped{opacity:.45}
+.mc-status.stale{color:var(--color-warning,#ffd479)}
+.mc-status.parked{opacity:.5;font-style:italic}
+.mc-status.unknown{opacity:.35}
 .mc-tiles{display:flex;gap:16px;margin-top:10px;flex-wrap:wrap}
 .mc-num{font-size:1.07em;font-weight:650;font-family:var(--font-mono,monospace)}
 .mc-lbl{font-size:.72em;opacity:.6;text-transform:uppercase;letter-spacing:.06em}
@@ -74,8 +84,8 @@
 .mc-metric-est{opacity:.6;font-style:italic}
 .mc-live{margin-left:auto;display:flex;align-items:center;gap:10px}
 .mc-countdown{font-family:var(--font-mono,monospace);font-size:.86em;opacity:.6}
-.mc-pill{padding:3px 10px;border-radius:12px;border:1px solid var(--color-border);background:transparent;
-  color:inherit;opacity:.55;cursor:pointer;font-size:.86em;text-transform:capitalize}
+.mc-pill{padding:5px 12px;border-radius:12px;border:1px solid var(--color-border);background:transparent;
+  color:inherit;opacity:.55;cursor:pointer;font-size:.9em;text-transform:capitalize;min-height:28px}
 .mc-pill.on{opacity:1;border-color:var(--color-ring);background:color-mix(in srgb,var(--color-accent) 10%,transparent)}
 .mc-dense .mc-card{padding:8px 10px}
 .mc-dense .mc-sessrow{padding:6px 10px}

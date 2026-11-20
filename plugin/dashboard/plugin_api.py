@@ -127,22 +127,94 @@ def _derive_state(now, last, ended_at, end_reason, handoff_state):
     return "open", None
 
 
-def _gateway_info(d: Path) -> dict:
+def _pid_alive(pid) -> bool:
+    return bool(pid) and os.path.isdir(f"/proc/{pid}")
+
+
+def _parse_gw_file(d: Path):
     gs = d / "gateway_state.json"
-    out = {"state": None, "active_agents": None, "version": None, "platforms": {}}
-    if gs.is_file():
-        try:
-            g = json.loads(gs.read_text(encoding="utf-8"))
-            out["state"] = g.get("gateway_state")
-            out["active_agents"] = g.get("active_agents")
-            out["version"] = g.get("code_version")
-            for p, info in (g.get("platforms") or {}).items():
-                out["platforms"][p] = {
-                    "state": info.get("state"),
-                    "error": bool(info.get("error_message")),
-                }
-        except Exception:
-            pass
+    if not gs.is_file():
+        return None
+    try:
+        return json.loads(gs.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+
+
+def _fresh_channels(plat_dict, prefix_strip=None, cap=None):
+    """Split platform entries into usable vs stale (writer process dead)."""
+    chans, stale = [], 0
+    for name, info in (plat_dict or {}).items():
+        if not isinstance(info, dict):
+            continue
+        wp = info.get("writer_pid")
+        if wp and not _pid_alive(wp):
+            stale += 1
+            continue  # written by a dead process — historic, not current truth
+        cname = name
+        if prefix_strip and name.startswith(prefix_strip):
+            cname = name[len(prefix_strip):]
+        elif prefix_strip:
+            continue  # belongs to another profile's namespace
+        chans.append({"name": cname, "state": info.get("state") or "?",
+                      "error": bool(info.get("error_message")),
+                      "attention": bool(info.get("needs_attention"))})
+        if cap and len(chans) >= cap:
+            break
+    return chans, stale
+
+
+def _gateway_info(d: Path, name: str = "default", is_default: bool = False,
+                  unified: dict | None = None) -> dict:
+    """Effective gateway status, unified-multiplex aware.
+
+    New (>=0.23) topology: ONE gateway process may serve many profiles
+    ('served_profiles'); their channels live in its platforms dict under
+    '<profile>:<channel>'. A profile's own gateway_state.json is then absent
+    or frozen — trusting it blindly lies in BOTH directions (shows dead
+    profiles as running, served profiles as stopped)."""
+    own = _parse_gw_file(d)
+    uni = unified or {}
+    out = {"state": None, "mode": None, "version": None, "active_agents": None,
+           "platforms": {}, "channels": [], "stale_ignored": 0,
+           "attention_count": 0, "session_store": None}
+    uni_alive = _pid_alive(uni.get("pid")) and uni.get("gateway_state") == "running"
+    served_by = None
+    if not is_default and uni_alive:
+        if name in (uni.get("served_profiles") or []):
+            served_by = "default"
+        elif name in (uni.get("parked_profiles") or {}):
+            out.update(state="parked", mode="parked")
+    if served_by:
+        out.update(state="running", mode="served",
+                   version=uni.get("code_version"),
+                   active_agents=uni.get("active_agents"),
+                   session_store=(uni.get("session_store") or {}).get("status"))
+        chans, stale = _fresh_channels(uni.get("platforms"),
+                                       prefix_strip=f"{name}:")
+        out["channels"], out["stale_ignored"] = chans, stale
+    elif own is not None:
+        alive = _pid_alive(own.get("pid"))
+        claimed = own.get("gateway_state")
+        out["state"] = claimed if alive and claimed == "running" else (
+            claimed if not alive and claimed != "running" else "stale")
+        out["mode"] = "standalone"
+        out["version"] = own.get("code_version")
+        out["active_agents"] = own.get("active_agents")
+        out["session_store"] = (own.get("session_store") or {}).get("status")
+        prefix = None if is_default else None
+        chans, stale = _fresh_channels(own.get("platforms"), prefix_strip=prefix)
+        if is_default and uni_alive:
+            # default's own channels are the unprefixed keys
+            chans, stale = _fresh_channels(own.get("platforms"))
+            chans = [c for c in chans if ":" not in c["name"]]
+            out["mode"] = "unified" if (own.get("served_profiles") or []) else "standalone"
+        out["channels"], out["stale_ignored"] = chans, stale
+        for p, info in (own.get("platforms") or {}).items():
+            if isinstance(info, dict):
+                out["platforms"][p] = {"state": info.get("state"),
+                                       "error": bool(info.get("error_message"))}
+    out["attention_count"] = sum(1 for c in out["channels"] if c["attention"])
     return out
 
 
@@ -154,11 +226,14 @@ async def health():
 
 @router.get("/overview")
 async def overview():
+    home = _hermes_home()
+    unified = _parse_gw_file(home)  # unified gateway state (default dir)
     profiles = []
     for name, d, is_default in _profile_dirs():
         entry = {
             "name": name, "is_default": is_default,
-            "gateway": _gateway_info(d), "has_db": (d / "state.db").is_file(),
+            "gateway": _gateway_info(d, name, is_default, unified),
+            "has_db": (d / "state.db").is_file(),
             "last_active": None,
             "counts": {"sessions": 0, "messages": 0, "in_tok": 0, "out_tok": 0,
                         "open": 0},

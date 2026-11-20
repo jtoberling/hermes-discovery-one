@@ -106,19 +106,26 @@
       h("div", { className: "mc-toolbar" }, RefreshBtn({ onClick: props.onRefresh })),
       s.loading ? h(Loader) : s.err ? h(ErrBox, { err: s.err }) :
       h("div", { className: "mc-grid" }, s.data.profiles.map(function (p) {
-        var dot = !p.has_db ? "unknown" : (p.gateway.state === "running" ? "ok" : "off");
+        var gw = p.gateway || {};
+        var dot = !p.has_db ? "unknown" : (gw.state === "running" ? "ok" : "off");
+        var chans = gw.channels || [];
         return h("div", { key: p.name, className: "mc-card",
           onClick: function () { props.onOpen(p.name); } },
           h("div", { className: "mc-row" },
             h("span", { className: "mc-pname" }, p.name),
-            h("span", { className: "mc-dot " + dot }),
-            h("span", { className: "mc-meta" }, p.gateway.state || "\u2014")),
+            h("span", { className: "mc-status " + (gw.state || "unknown") },
+              (gw.state || "\u2014") + (gw.mode ? " \u00b7 " + gw.mode : "")),
+            h("span", { className: "mc-dot " + dot })),
           h("div", { className: "mc-chips" },
-            Object.keys(p.gateway.platforms || {}).map(function (k) {
-              var info = p.gateway.platforms[k];
-              return Chip(k + "\u00b7" + (info.state || "?"),
-                info.state === "connected" ? "ok" : (info.state === "error" || info.error ? "err" : ""), k);
+            chans.map(function (c) {
+              var kind = c.attention ? "attn" : (c.state === "connected" ? "ok"
+                : (c.state === "error" || c.error ? "err" : ""));
+              return Chip((c.attention ? "\u26a0 " : "") + c.name + "\u00b7" + c.state, kind, c.name);
             }),
+            gw.stale_ignored ? h("span", { key: "stale", className: "mc-chip stale",
+              title: "entries written by dead processes \u2014 historic, not current truth" },
+              gw.stale_ignored + " stale ignored") : null,
+            gw.version ? Chip("v" + gw.version, "", "ver") : null,
             p.is_default ? Chip("root", "", "root") : null),
           h("div", { className: "mc-chans" }, (p.sources || []).map(function (sc) {
             return ChanChip(sc.src, sc.n, sc.src);

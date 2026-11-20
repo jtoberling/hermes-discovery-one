@@ -23,8 +23,10 @@ dom.window.addEventListener("error", e => problems.push("window.error: " + e.mes
 const FIXTURES = {
   overview: { profiles: [
     { name: "default", is_default: true, has_db: true,
-      gateway: { state: "running", active_agents: 1, version: "x",
-                 platforms: { matrix: { state: "connected", error: false } } },
+      gateway: { state: "running", mode: "unified", active_agents: 1, version: "0.23.2",
+                 channels: [ { name: "matrix", state: "connected", error: false, attention: false },
+                             { name: "homeassistant", state: "retrying", error: false, attention: true } ],
+                 stale_ignored: 1, attention_count: 1, session_store: "ok", platforms: {} },
       last_active: Date.now()/1000 - 120,
       counts: { sessions: 291, messages: 5000, in_tok: 123456, out_tok: 65432, open: 7 },
       sources: [ { src: "cron", n: 153 }, { src: "matrix", n: 81 }, { src: "telegram", n: 23 },
@@ -94,6 +96,12 @@ function report(label) {
   const fchans = [...card.querySelectorAll(".mc-chan")].map(c => c.textContent.trim());
   if (!fchans.some(t => /^matrix \d+$/.test(t))) problems.push("fleet chan chips: " + fchans.join(","));
   if (!card.querySelector(".mc-chan.ch-other")) problems.push("unknown source not styled ch-other");
+  // unified gateway status
+  const stat = card.querySelector(".mc-status.running");
+  if (!stat || !/running . unified/.test(stat.textContent))
+    problems.push("status pill wrong: " + (stat ? stat.textContent : "MISSING"));
+  if (!card.querySelector(".mc-chip.attn")) problems.push("attention (⚠) chip missing");
+  if (!/stale ignored/.test(card.textContent)) problems.push("stale-ignored note missing");
   await React.act(async () => { card.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true })); });
   await React.act(async () => { await new Promise(r => setTimeout(r, 30)); });
   report("profile");

@@ -1,0 +1,8 @@
+{
+  "name": "mission-control-tests",
+  "private": true,
+  "description": "Regression harness for the Mission Control dashboard plugin",
+  "dependencies": {
+    "jsdom": "^26.0.0"
+  }
+}
