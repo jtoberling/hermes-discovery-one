@@ -230,6 +230,29 @@
           onClick: function () { nav(1); } }, "next \u2192"),
         RefreshBtn({ onClick: props.onRefresh })),
       s.loading ? h(Loader) : s.err ? h(ErrBox, { err: s.err }) : h("div", null,
+        h("div", { className: "mc-statstop" },
+          s.data.counters.shown + " messages shown",
+          (function () {
+            var hid = msgs.filter(function (m) { return hiddenRoles[m.role]; }).length;
+            return hid ? " \u00b7 " + hid + " hidden by role filter" : "";
+          })(),
+          s.data.scope === "window" && s.data.window_min
+            ? " \u00b7 window: " + s.data.window_min + " min" : " \u00b7 full history",
+          s.data.counters.meta_hidden
+            ? " \u00b7 " + s.data.counters.meta_hidden + " internal meta rows hidden (counted, not shown)" : "",
+          " \u00b7 \u03a3 tok in/out/reasoning: " + tok(s.data.session.in_tok) + "/"
+            + tok(s.data.session.out_tok) + "/" + tok(s.data.session.reas_tok),
+          (function () {
+            var ses = s.data.session, ts = s.data.token_semantics || {};
+            var bits = [];
+            if (ses.api_calls)
+              bits.push("API calls: " + ses.api_calls + " (\u2248" + tok(ses.tok_per_call_in)
+                + " in / " + tok(ses.tok_per_call_out) + " out per call)");
+            if (!ts.engine_populated && ts.estimated_rows_shown)
+              bits.push("per-msg tk \u2248 estimated (" + tok(ts.estimated_total_visible)
+                + " total visible)");
+            return bits.length ? " \u00b7 " + bits.join(" \u00b7 ") : "";
+          })()),
         h("div", { className: "mc-timeline" }, msgs.filter(function (m) {
           return !hiddenRoles[m.role];
         }).map(function (m) {
@@ -250,6 +273,11 @@
             h("span", { className: "mc-tt" }, hhmmss(m.ts)),
             h("span", { className: "mc-role " + m.role }, roleLbl),
             h("div", null,
+              m.role === "user" ? h("span", { className: "mc-sender",
+                title: m.sender
+                  ? "Sender parsed from the message's gateway origin"
+                  : "Session peer (per-message sender not recorded by the engine)" },
+                "@" + (m.sender || s.data.session.peer || "?")) : null,
               ta.length ? h("div", { className: "mc-argrow" },
                 ta.map(function (t, i) {
                   return h("span", { key: i, className: "mc-toolchip",
@@ -275,30 +303,7 @@
                     title: o.title || "" },
                     (i ? " \u00b7 " : "") + o.text);
                 })) : null));
-        }).reverse()),
-        h("div", { className: "mc-footer" },
-          s.data.counters.shown + " messages shown",
-          (function () {
-            var hid = msgs.filter(function (m) { return hiddenRoles[m.role]; }).length;
-            return hid ? " \u00b7 " + hid + " hidden by role filter" : "";
-          })(),
-          s.data.scope === "window" && s.data.window_min
-            ? " \u00b7 window: " + s.data.window_min + " min" : " \u00b7 full history",
-          s.data.counters.meta_hidden
-            ? " \u00b7 " + s.data.counters.meta_hidden + " internal meta rows hidden (counted, not shown)" : "",
-          " \u00b7 \u03a3 tok in/out/reasoning: " + tok(s.data.session.in_tok) + "/"
-            + tok(s.data.session.out_tok) + "/" + tok(s.data.session.reas_tok),
-          (function () {
-            var ses = s.data.session, ts = s.data.token_semantics || {};
-            var bits = [];
-            if (ses.api_calls)
-              bits.push("API calls: " + ses.api_calls + " (\u2248" + tok(ses.tok_per_call_in)
-                + " in / " + tok(ses.tok_per_call_out) + " out per call)");
-            if (!ts.engine_populated && ts.estimated_rows_shown)
-              bits.push("per-msg tk \u2248 estimated (" + tok(ts.estimated_total_visible)
-                + " total visible)");
-            return bits.length ? " \u00b7 " + bits.join(" \u00b7 ") : "";
-          })())));
+        }).reverse())));
   }
 
   // ── root ──────────────────────────────────────────────────────────────

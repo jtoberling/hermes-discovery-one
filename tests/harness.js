@@ -47,7 +47,7 @@ const FIXTURES = {
       estimated_total_visible: 340, note: "estimated" },
     messages: [
       { id: 0, ts: Date.now()/1000 - 86400 * 2, role: "user", content: "two days ago hello", tool_args: [], tool_name: null, token_count: 7, token_estimated: false, gap_ms: null },
-      { id: 1, ts: Date.now()/1000 - 300, role: "user", content: "szeva", tool_args: [], tool_name: null, token_count: 9, token_estimated: true, gap_ms: null },
+      { id: 1, ts: Date.now()/1000 - 300, role: "user", content: 'szeva {"platform": "matrix", "user_id": "@dora:example.org", "user_name": "Dora"}', tool_args: [], tool_name: null, token_count: 9, token_estimated: true, gap_ms: null, sender: "Dora" },
       { id: 2, ts: Date.now()/1000 - 299, role: "assistant", content: "", tool_args: [{ name: "terminal", args: '{"command":"ls -la"}', args_len: 22, args_trunc: false }], tool_name: null, token_count: 120, token_estimated: true, gap_ms: 1000 },
       { id: 3, ts: Date.now()/1000 - 298, role: "tool", content: "x".repeat(500), tool_args: [], tool_name: "terminal", token_count: 512, token_estimated: true, gap_ms: 6850000 }],
     counters: { shown: 3, meta_hidden: 1 }}};
@@ -131,11 +131,10 @@ function report(label) {
   if (!firstRow || !/terminal/i.test(firstRow.textContent))
     problems.push("timeline not newest-first, first role=" + (firstRow && firstRow.textContent));
   // cross-day timestamps carry a date, same-day rows are pure clock
-  const ttCells = [...document.querySelectorAll(".mc-trow")].reduce((acc, r) => {
-    const body = r.querySelector(".mc-body");
-    acc.push({ text: r.querySelector(".mc-tt").textContent, body: body ? body.textContent : "" });
-    return acc;
-  }, []);
+  const ttCells = [...document.querySelectorAll(".mc-trow")].map(r => ({
+    text: r.querySelector(".mc-tt").textContent,
+    body: r.textContent
+  }));
   const oldCell = ttCells.find(c => /two days ago/.test(c.body));
   if (!oldCell) problems.push("cross-day fixture row not rendered");
   else if (!/^\d{2}-\d{2} \d{2}:\d{2}$/.test(oldCell.text.trim()))
@@ -144,8 +143,8 @@ function report(label) {
   if (todayCell && !/^\d{2}:\d{2}:\d{2}$/.test(todayCell.text.trim()))
     problems.push("same-day row should be clock-only: '" + todayCell.text + "'");
   // default scope must be full history (footer)
-  if (!document.querySelector(".mc-footer").textContent.includes("full history"))
-    problems.push("default scope is not full-history: " + document.querySelector(".mc-footer").textContent);
+  if (!document.querySelector(".mc-statstop").textContent.includes("full history"))
+    problems.push("default scope is not full-history: " + document.querySelector(".mc-statstop").textContent);
   // English UI check
   if (/[a-zA-Z]*á|ó|ü|Ű/.test(document.getElementById("root").textContent))
     problems.push("hungarian text leaked: " + document.getElementById("root").textContent.slice(0, 120));
@@ -168,11 +167,19 @@ function report(label) {
     problems.push("no estimated-token metric element");
   if (!/\u2248\d/.test(document.querySelector(".mc-metrics").parentElement.textContent))
     problems.push("≈ marker missing on estimated tokens");
-  const footTxt = document.querySelector(".mc-footer").textContent;
+  const footTxt = document.querySelector(".mc-statstop").textContent;
   if (!/API calls: 15/.test(footTxt)) problems.push("API-call ratio missing: " + footTxt.slice(0,80));
   if (!/per-msg tk .*estimated/.test(footTxt)) problems.push("estimated-total note missing");
-  if (!document.querySelector(".mc-footer").textContent.includes("\u03a3 tok"))
-    problems.push("footer sigma tokens missing");
+  if (!footTxt.includes("\u03a3 tok")) problems.push("stats-bar sigma tokens missing");
+  // stats bar must sit ABOVE the timeline; no stale footer below
+  const tlWrap = document.querySelector(".mc-timeline");
+  const prevSib = tlWrap && tlWrap.previousElementSibling;
+  if (!prevSib || !prevSib.classList.contains("mc-statstop"))
+    problems.push("stats bar not directly above timeline");
+  if (document.querySelector(".mc-footer")) problems.push("stale .mc-footer still rendered");
+  // sender tag on user message (parsed from embedded origin JSON)
+  const snd = document.querySelector(".mc-sender");
+  if (!snd || !/Dora/.test(snd.textContent)) problems.push("sender tag missing/wrong: " + (snd ? snd.textContent : "NONE"));
   // visual-enhancement controls
   const live = document.querySelector(".mc-live");
   if (!live) problems.push("toolbar cluster (.mc-live) missing");
@@ -194,7 +201,7 @@ function report(label) {
   await React.act(async () => { toolPill.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true })); });
   const rowsAfter = document.querySelectorAll(".mc-trow").length;
   if (!(rowsAfter < rowsBefore)) problems.push(`role filter ineffective ${rowsBefore}->${rowsAfter}`);
-  if (!/hidden by role filter/.test(document.querySelector(".mc-footer").textContent))
+  if (!/hidden by role filter/.test(document.querySelector(".mc-statstop").textContent))
     problems.push("footer hidden-by-filter note missing");
   await React.act(async () => { toolPill.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true })); });
   if (document.querySelectorAll(".mc-trow").length !== rowsBefore) problems.push("role filter not reversible");

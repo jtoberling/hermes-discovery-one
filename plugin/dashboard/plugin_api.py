@@ -101,6 +101,16 @@ def _tool_args(raw, clip_len: int = 2000):
     return out
 
 
+_USER_NAME_RE = re.compile(r'"user_name":\s*"([^"]{1,60})"')
+_USER_ID_RE = re.compile(r'"user_id":\s*"@([^":@]+)')
+
+
+def _sender_of(body):
+    """Best-effort per-message sender from embedded gateway origin JSON."""
+    m = _USER_NAME_RE.search(body) or _USER_ID_RE.search(body)
+    return m.group(1) if m else None
+
+
 def _estimate_tokens(text: str) -> int:
     """Char-based token estimate — labelled 'estimated' downstream.
     ~4 chars/token for Latin prose/code mixes; deliberately rough."""
@@ -396,7 +406,8 @@ async def messages(sid: str,
                      "content": body[:clip_len], "truncated": truncated,
                      "tool_args": _tool_args(tool_calls, arg_clip),
                      "tool_name": tool_name, "token_count": tok_val,
-                     "token_estimated": tok_est, "gap_ms": gap_ms})
+                     "token_estimated": tok_est, "gap_ms": gap_ms,
+                     "sender": _sender_of(body) if role == "user" else None})
     # Real ratio from stored session columns (division guarded), not invented.
     per_call_in = round(itok / apicalls) if apicalls else None
     per_call_out = round(otok / apicalls) if apicalls else None
