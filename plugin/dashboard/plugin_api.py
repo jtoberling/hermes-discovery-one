@@ -141,16 +141,27 @@ def _parse_gw_file(d: Path):
         return None
 
 
-def _fresh_channels(plat_dict, prefix_strip=None, cap=None):
-    """Split platform entries into usable vs stale (writer process dead)."""
+def _fresh_channels(plat_dict, prefix_strip=None, cap=None, max_age_days=7):
+    """Split platform entries into usable vs stale. Stale = written by a dead
+    process OR untouched for > max_age_days (gateways occasionally rewrite all
+    writer_pids with their own live pid — age catches what liveness cannot)."""
+    import datetime
+    cutoff = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=max_age_days)
     chans, stale = [], 0
     for name, info in (plat_dict or {}).items():
         if not isinstance(info, dict):
             continue
         wp = info.get("writer_pid")
-        if wp and not _pid_alive(wp):
+        aged_out = False
+        ua = info.get("updated_at")
+        if ua:
+            try:
+                aged_out = datetime.datetime.fromisoformat(str(ua)) < cutoff
+            except (ValueError, TypeError):
+                pass
+        if (wp and not _pid_alive(wp)) or aged_out:
             stale += 1
-            continue  # written by a dead process — historic, not current truth
+            continue  # historic, not current truth
         cname = name
         if prefix_strip and name.startswith(prefix_strip):
             cname = name[len(prefix_strip):]

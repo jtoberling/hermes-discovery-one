@@ -132,7 +132,11 @@
           })),
           h("div", { className: "mc-tiles" },
             Tile(ago(p.last_active), "last activity"),
-            Tile(String(p.counts.sessions), "sessions"),
+            h("div", { className: "mc-tile", key: "sess",
+              title: "Total sessions in the store, INCLUDING archived/hidden "
+                   + "(those are excluded from the listing)" },
+              h("div", { className: "mc-num" }, String(p.counts.sessions)),
+              h("div", { className: "mc-lbl" }, "sessions (incl. arch.)")),
             Tile(String(p.counts.open != null ? p.counts.open : "?"), "open"),
             Tile(tok(p.counts.in_tok) + "/" + tok(p.counts.out_tok), "tokens in/out")));
       })));
