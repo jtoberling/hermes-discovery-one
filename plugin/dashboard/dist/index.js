@@ -116,6 +116,15 @@
             h("span", { className: "mc-status " + (gw.state || "unknown") },
               (gw.state || "\u2014") + (gw.mode ? " \u00b7 " + gw.mode : "")),
             h("span", { className: "mc-dot " + dot })),
+          h("div", { className: "mc-tiles" },
+            Tile(ago(p.last_active), "last activity"),
+            h("div", { className: "mc-tile", key: "sess",
+              title: "Total sessions in the store, INCLUDING archived/hidden "
+                   + "(those are excluded from the listing)" },
+              h("div", { className: "mc-num" }, String(p.counts.sessions)),
+              h("div", { className: "mc-lbl" }, "sessions (incl. arch.)")),
+            Tile(String(p.counts.open != null ? p.counts.open : "?"), "open"),
+            Tile(tok(p.counts.in_tok) + "/" + tok(p.counts.out_tok), "tokens in/out")),
           h("div", { className: "mc-chips" },
             chans.map(function (c) {
               var kind = c.attention ? "attn" : (c.state === "connected" ? "ok"
@@ -129,16 +138,7 @@
             p.is_default ? Chip("root", "", "root") : null),
           h("div", { className: "mc-chans" }, (p.sources || []).map(function (sc) {
             return ChanChip(sc.src, sc.n, sc.src);
-          })),
-          h("div", { className: "mc-tiles" },
-            Tile(ago(p.last_active), "last activity"),
-            h("div", { className: "mc-tile", key: "sess",
-              title: "Total sessions in the store, INCLUDING archived/hidden "
-                   + "(those are excluded from the listing)" },
-              h("div", { className: "mc-num" }, String(p.counts.sessions)),
-              h("div", { className: "mc-lbl" }, "sessions (incl. arch.)")),
-            Tile(String(p.counts.open != null ? p.counts.open : "?"), "open"),
-            Tile(tok(p.counts.in_tok) + "/" + tok(p.counts.out_tok), "tokens in/out")));
+          })));
       })));
   }
   function Tile(num, lbl) {

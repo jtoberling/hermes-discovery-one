@@ -102,6 +102,10 @@ function report(label) {
     problems.push("status pill wrong: " + (stat ? stat.textContent : "MISSING"));
   if (!card.querySelector(".mc-chip.attn")) problems.push("attention (⚠) chip missing");
   if (!/stale ignored/.test(card.textContent)) problems.push("stale-ignored note missing");
+  // tile row must sit directly under the name row
+  const kids = [...card.children];
+  if (!(kids[0].classList.contains("mc-row") && kids[1].classList.contains("mc-tiles")))
+    problems.push("card order wrong: " + kids.map(k => k.className).join("|"));
   await React.act(async () => { card.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true })); });
   await React.act(async () => { await new Promise(r => setTimeout(r, 30)); });
   report("profile");
