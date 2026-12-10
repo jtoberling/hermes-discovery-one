@@ -23,7 +23,7 @@ from fastapi import APIRouter, HTTPException, Query
 router = APIRouter()
 
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
-VERSION = "0.7.0"
+VERSION = "0.8.0"
 
 
 def _hermes_home() -> Path:
@@ -459,7 +459,7 @@ async def timeseries(name: str,
 
 
 @router.get("/fleet/spark")
-async def fleet_spark(minutes: int = Query(1440, ge=5, le=10080),
+async def fleet_spark(minutes: int = Query(1440, ge=5, le=129600),
                       points: int = Query(24, ge=6, le=96)):
     """Compact per-profile activity series for the fleet main screen.
 

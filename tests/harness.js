@@ -81,11 +81,11 @@ const FIXTURES = {
           fields: { exit_code: 0, files_modified: 2 } } }],
     counters: { shown: 3, meta_hidden: 1 }},
   fleetSpark: { minutes: 1440, bucket_s: 3600, profiles: {
-    "default": { bucket_s: 3600, engine_populated: false,
+    "default": { bucket_s: 7200, engine_populated: false,
       buckets: (function () {
         var now = Math.floor(Date.now() / 1000), out = [];
-        for (var i = 23; i >= 0; i--) {
-          var t = now - i * 3600;
+        for (var i = 11; i >= 0; i--) {
+          var t = now - i * 7200;
           out.push({ t: t, n: i % 4 === 0 ? 0 : (i % 6) * 11 + 2, tok: (i % 9) * 4000 });
         }
         return out;
@@ -361,7 +361,7 @@ function report(label) {
   await clickEl(findBtn("desc", ".mc-navbtn"));   // flip to asc
   const nameAsc = namesOf();
   if (nameAsc[0] !== "aaa-cassandra") problems.push("F1: Name/asc wrong order: " + nameAsc.join(","));
-  if (!window.localStorage.getItem("hermes…ings").includes('"sort":"name"'))
+  if (!(window.localStorage.getItem("hermes-discovery-one-settings") || "").includes('"sort":"name"'))
     problems.push("F1: sort pref not persisted");
   // back to discovery
   await clickEl([...document.querySelectorAll(".mc-toolbar .mc-seg button")].find(b => b.textContent.trim() === "Discovery"));
@@ -427,52 +427,71 @@ function report(label) {
     await clickEl(again);
   }
 
-  // ── Phase G: 0.7.0 — fleet-card activity graphs replace the token-pair mystery ──
+  // ── Phase G: 0.8.0 — ranges 5m…90d, always-visible exact numbers, Σ tile kept ──
   await clickEl(findBtn("Fleet", ".mc-crumb"));
   const cardOf = (nm) => [...document.querySelectorAll(".mc-card")]
     .find(c => { const n = c.querySelector(".mc-pname"); return n && n.textContent.trim() === nm; });
   const defCard = cardOf("default");
   if (!defCard) problems.push("G: default card missing");
   else {
-    if (/tokens in\/out/.test(defCard.textContent)) problems.push("G: old token-pair tile still rendered");
+    // Σ lifetime tile KEPT — it was called cryptic because it was UNLABELED,
+    // not because it was useless; it comes back with disclosure.
+    const sumTile = [...defCard.querySelectorAll(".mc-tile")]
+      .find(t => /\u03a3 tokens in\/out/.test(t.textContent));
+    if (!sumTile) problems.push("G: \u03a3 tokens in/out tile missing (keep it, label it)");
+    else if (!/LIFETIME/i.test(sumTile.getAttribute("title") || ""))
+      problems.push("G: \u03a3 tile lacks LIFETIME disclosure");
     const sr = defCard.querySelector(".mc-sparkrow");
     if (!sr) problems.push("G: sparkrow missing on card");
     else {
       const svg = sr.querySelector("svg.mc-spark");
       if (!svg) problems.push("G: spark svg missing");
       else {
-        const bars = svg.querySelectorAll("rect.mc-sparkbar").length;
         const nb = FIXTURES.fleetSpark.profiles.default.buckets.length;
+        const bars = svg.querySelectorAll("rect.mc-sparkbar").length;
         if (bars !== nb) problems.push("G: bars " + bars + " != buckets " + nb);
+        // 12-bucket fixture -> exact per-bar numbers printed above bars
+        const nums = svg.querySelectorAll("text.mc-sparknum");
+        const nz = FIXTURES.fleetSpark.profiles.default.buckets.filter(b => b.n > 0).length;
+        if (nums.length !== nz)
+          problems.push("G: printed numbers " + nums.length + " != non-zero bars " + nz);
         const tt = svg.querySelector("rect.mc-sparkbar title");
         if (!tt || !/msgs/.test(tt.textContent) || !/tok/.test(tt.textContent))
           problems.push("G: bar tooltip incomplete: " + (tt ? tt.textContent : "NONE"));
-        const cap = sr.querySelector(".mc-spark-cap").textContent;
-        if (!/24 h activity/.test(cap) || !/\u2248 char-est tokens/.test(cap))
-          problems.push("G: caption wrong (want \u2248est marker): " + cap);
       }
+      const cap = sr.querySelector(".mc-spark-cap").textContent;
+      if (!/24 h \u00b7 \u03a3 \d+ msgs \u00b7 \u2248\S+ tok \u00b7 peak \d+\/bucket/.test(cap))
+        problems.push("G: caption wrong (want \u03a3/\u2248tok/peak): " + cap);
+      const ticks = sr.querySelectorAll(".mc-sparkt span");
+      if (ticks.length !== 3) problems.push("G: axis ticks != 3: " + ticks.length);
     }
   }
   // quiet profile: all-zero buckets -> explicit quiet line (absence is data)
   const casCard = cardOf("aaa-cassandra");
   if (!casCard || !casCard.querySelector(".mc-spark.quiet"))
     problems.push("G: quiet-state missing on zero-activity card");
-  // graph range switch refetches 7d + persists the preference
+  // range switch: 5m and 30d wire minutes+points through to the API
   await clickEl([...document.querySelectorAll(".mc-toolbar .mc-seg button")]
-    .find(b => b.textContent.trim() === "7 d"));
-  // settle inside act() before reading prefs (jsdom storage reads must not
-  // race pending effect flushes — a bare sync read right after a click can
-  // observe a pre-write snapshot)
+    .find(b => b.textContent.trim() === "5 m"));
+  if (!/minutes=5&points=10/.test(LAST_SPARK_URL))
+    problems.push("G: 5m fetch wrong: " + LAST_SPARK_URL);
+  await clickEl([...document.querySelectorAll(".mc-toolbar .mc-seg button")]
+    .find(b => b.textContent.trim() === "30 d"));
+  if (!/minutes=43200&points=30/.test(LAST_SPARK_URL))
+    problems.push("G: 30d fetch wrong: " + LAST_SPARK_URL);
+  // caption reflects the chosen range
+  const dc2 = cardOf("default");
+  const cap30 = dc2 && dc2.querySelector(".mc-spark-cap");
+  if (cap30 && !/^30 d \u00b7/.test(cap30.textContent))
+    problems.push("G: caption not 30d after switch: " + cap30.textContent);
+  // preference persisted — settle inside act(), never read raw right after click
   let lsRaw = "";
-  for (let i = 0; i < 3 && !lsRaw.includes('"sparkRange":10080'); i++) {
+  for (let i = 0; i < 3 && !lsRaw.includes('"sparkRange":43200'); i++) {
     await React.act(async () => { await new Promise(r => setTimeout(r, 20)); });
-    lsRaw = window.localStorage.getItem("hermes…ings") || "";
+    lsRaw = window.localStorage.getItem("hermes-discovery-one-settings") || "";
   }
-  if (!/minutes=10080/.test(LAST_SPARK_URL)) problems.push("G: 7d switch did not refetch: " + LAST_SPARK_URL);
-  if (!lsRaw.includes('"sparkRange":10080'))
+  if (!lsRaw.includes('"sparkRange":43200'))
     problems.push("G: sparkRange pref not persisted | LS=" + lsRaw.slice(0, 200));
-  const cap7 = (cardOf("default") || { querySelector: () => null }).querySelector && cardOf("default").querySelector(".mc-spark-cap");
-  if (cap7 && !/7 d activity/.test(cap7.textContent)) problems.push("G: caption not 7d after switch: " + cap7.textContent);
   // no-db profile -> explicit placeholder, never a silent blank
   const savedDefault = FIXTURES.fleetSpark.profiles.default;
   FIXTURES.fleetSpark.profiles.default = null;

@@ -106,8 +106,11 @@
 /* ── 0.7.0: fleet-card activity sparklines ───────────────────────────── */
 .mc-sparkrow{margin:8px 0 10px;padding-top:8px;border-top:1px dashed var(--color-border,#2a2f3a)}
 .mc-spark-cap{font-size:.74em;opacity:.62;margin-bottom:4px;letter-spacing:.02em}
-svg.mc-spark{width:100%;height:30px;display:block;border-radius:4px;overflow:visible}
+svg.mc-spark{width:100%;height:40px;display:block;border-radius:4px;overflow:visible}
 .mc-sparkbar{fill:color-mix(in srgb,var(--mc-blue) 78%,transparent)}
+.mc-sparknum{font-size:7px;fill:var(--color-muted-foreground,#9aa4b5);opacity:.95}
+.mc-sparkt{display:flex;justify-content:space-between;gap:6px;margin-top:2px;
+  font-size:.66em;opacity:.55;font-family:var(--font-mono,monospace);white-space:nowrap}
 .mc-spark.quiet,.mc-spark-empty{font-size:.78em;opacity:.5;font-style:italic;padding:2px 0}
 /* ── 0.6.2: data-viz palette ────────────────────────────────────────────
    The host theme maps --color-primary to CREAM (#ffe6cb — it is the text

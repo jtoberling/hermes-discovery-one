@@ -14,8 +14,22 @@
                    ["Messages", "msgs"], ["Tokens", "tok"]];
   var TS_RANGES = [["5m", 5], ["1h", 60], ["6h", 360], ["24h", 1440],
                    ["7d", 10080], ["30d", 43200]];
-  var SPARK_RANGES = [["24 h", 1440], ["7 d", 10080]];
-  var LS_KEY = "hermes…ings";
+  var SPARK_RANGES = [["5 m", 5, 10], ["1 h", 60, 10], ["24 h", 1440, 24],
+                      ["7 d", 10080, 28], ["30 d", 43200, 30], ["90 d", 129600, 30]];
+  var LS_KEY = "hermes-discovery-one-settings";
+  // 0.8.0: one-time migration away from a corrupted legacy storage key
+  // (U+2026 mojibake introduced by an earlier bad patch). Stored user
+  // preferences survive the rename; the dead key is removed afterwards.
+  try {
+    var _legacyKey = "hermes\u2026ings";
+    var _legacy = window.localStorage.getItem(_legacyKey);
+    if (_legacy !== null) {
+      if (!window.localStorage.getItem(LS_KEY))
+        window.localStorage.setItem(LS_KEY, _legacy);
+      window.localStorage.removeItem(_legacyKey);
+    }
+  } catch (e) {}
+
 
   function loadPrefs() {
     try {
@@ -145,7 +159,8 @@
     // 0.7.0: the main screen answers "how is this agent doing?" with an
     // activity graph per card — not two unexplained cumulative sums.
     var spr0 = useState(loadPrefs().sparkRange || 1440), sparkMin = spr0[0], setSparkMin = spr0[1];
-    var spark = useAsync(BASE + "/fleet/spark?minutes=" + sparkMin + "&_r=" + props.nonce);
+    var spark = useAsync(BASE + "/fleet/spark?minutes=" + sparkMin
+      + "&points=" + sparkPts(sparkMin) + "&_r=" + props.nonce);
     var dl = useState(null), deltas = dl[0], setDeltas = dl[1];
     // Agent ordering: discovery order by default; user choice + direction
     // persisted in prefs (a stable preference, unlike transient filters).
@@ -241,7 +256,13 @@
                    + "(those are excluded from the listing)" },
               h("div", { className: "mc-num" }, String(p.counts.sessions)),
               h("div", { className: "mc-lbl" }, "sessions (incl. arch.)")),
-            Tile(String(p.counts.open != null ? p.counts.open : "?"), "open")),
+            Tile(String(p.counts.open != null ? p.counts.open : "?"), "open"),
+            Tile(tok(p.counts.in_tok) + "/" + tok(p.counts.out_tok),
+              "\u03a3 tokens in/out",
+              "LIFETIME cumulative \u2014 engine-recorded input/output tokens "
+              + "summed across EVERY session ever stored. Prompt tokens are "
+              + "resent on every turn, so input grows with conversation length. "
+              + "NOT a window figure; the graph below is the recent-activity view.")),
           SparkRow({ minutes: sparkMin, loading: spark.loading, err: spark.err,
             data: spark.data && spark.data.profiles ? spark.data.profiles[p.name] : null }),
           h("div", { className: "mc-chips" },
@@ -265,14 +286,25 @@
       h("div", { className: "mc-num" }, num), h("div", { className: "mc-lbl" }, lbl));
   }
 
-  // ── L1a fleet sparkline (0.7.0): the main screen used to answer "how is
-  // this agent doing?" with two raw cumulative sums and no explanation.
-  // Now every card carries an honest activity graph for a chosen window.
-  // Bars = exact message counts; hover carries bucket time + token figure
-  // (char-estimated and marked ≈ when the engine recorded none). Absence
-  // of activity is data: quiet windows say so instead of drawing nothing. ──
+  // ── L1a fleet sparkline (0.7.0, reworked 0.8.0): honest activity graph
+  // per card, ranges 5 m … 90 d. The caption ALWAYS carries the exact
+  // numbers (Σ msgs, [≈]tok, peak/bucket) — nothing hides behind a hover;
+  // windows of ≤12 buckets print the per-bucket count above each bar;
+  // three axis timestamps (HTML row, not SVG text — preserveAspectRatio
+  // ="none" would stretch glyphs) anchor start/middle/end of the window.
+  // Absence of activity is data: quiet windows say so. ──
+  function rangeLbl(m) {
+    for (var i = 0; i < SPARK_RANGES.length; i++)
+      if (SPARK_RANGES[i][1] === m) return SPARK_RANGES[i][0];
+    return m < 60 ? m + " min" : Math.round(m / 60) + " h";
+  }
+  function sparkPts(m) {
+    for (var i = 0; i < SPARK_RANGES.length; i++)
+      if (SPARK_RANGES[i][1] === m) return SPARK_RANGES[i][2];
+    return 24;
+  }
   function SparkRow(pr) {
-    var cap = pr.minutes >= 10080 ? "7 d" : "24 h";
+    var cap = rangeLbl(pr.minutes);
     if (pr.loading)
       return h("div", { className: "mc-sparkrow" },
         h("div", { className: "mc-spark-cap" }, cap + " activity \u00b7 \u2026"));
@@ -291,24 +323,39 @@
       return h("div", { className: "mc-sparkrow" },
         h("div", { className: "mc-spark-cap" }, cap + " activity"),
         h("div", { className: "mc-spark quiet" }, "quiet \u2014 0 messages in window"));
-    var maxN = 1;
-    bs.forEach(function (b) { if (b.n > maxN) maxN = b.n; });
-    var W = 260, H = 30, bw = W / bs.length;
+    var totN = 0, totTok = 0, peak = 0;
+    bs.forEach(function (b) { totN += b.n; totTok += b.tok; if (b.n > peak) peak = b.n; });
+    var maxN = Math.max(peak, 1);
     var est = !d.engine_populated;
-    var rects = bs.map(function (b, i) {
-      var hh = Math.max(b.n ? 2 : 0, Math.round((b.n / maxN) * (H - 4)));
-      return h("rect", { key: i, x: (i * bw + 0.4).toFixed(1), y: H - 2 - hh,
-        width: Math.max(1, bw - 0.8).toFixed(1), height: hh,
-        className: "mc-sparkbar" },
-        h("title", null, hhmmss(b.t) + " \u00b7 " + b.n + " msgs \u00b7 "
-          + (est ? "\u2248" : "") + b.tok + " tok"));
+    var W = 260, H = 40, BASE = H - 4, MAXH = 22, bw = W / bs.length;
+    var showNums = bs.length <= 12;
+    var els = [];
+    bs.forEach(function (b, i) {
+      var hh = Math.max(b.n ? 2 : 0, Math.round((b.n / maxN) * MAXH));
+      els.push(h("g", { key: i },
+        h("rect", { x: (i * bw + 0.4).toFixed(1), y: BASE - hh,
+          width: Math.max(1, bw - 0.8).toFixed(1), height: hh,
+          className: "mc-sparkbar" },
+          h("title", null, hhmmss(b.t) + " \u00b7 " + b.n + " msgs \u00b7 "
+            + (est ? "\u2248" : "") + b.tok + " tok")),
+        (showNums && b.n > 0)
+          ? h("text", { x: (i * bw + bw / 2).toFixed(1), y: BASE - hh - 2,
+              className: "mc-sparknum", textAnchor: "middle" }, String(b.n))
+          : null));
     });
+    var mid = bs.length > 2 ? Math.floor((bs.length - 1) / 2) : -1;
     return h("div", { className: "mc-sparkrow" },
       h("div", { className: "mc-spark-cap" },
-        cap + " activity" + (est ? " \u00b7 \u2248 char-est tokens" : "")),
+        cap + " \u00b7 \u03a3 " + totN + " msgs \u00b7 "
+        + (est ? "\u2248" : "") + tok(totTok) + " tok \u00b7 peak " + peak + "/bucket"),
       h("svg", { viewBox: "0 0 " + W + " " + H, className: "mc-spark",
-        role: "img", "aria-label": cap + " message activity per bucket",
-        preserveAspectRatio: "none" }, rects));
+        role: "img",
+        "aria-label": cap + " message activity, \u03a3 " + totN + " messages, peak "
+        + peak + " per bucket", preserveAspectRatio: "none" }, els),
+      h("div", { className: "mc-sparkt" },
+        h("span", null, hhmmss(bs[0].t)),
+        mid >= 0 ? h("span", null, hhmmss(bs[mid].t)) : null,
+        h("span", null, hhmmss(bs[bs.length - 1].t))));
   }
 
   // ── L1b agent metrics (time-series graph) ─────────────────────────────

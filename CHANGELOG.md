@@ -4,6 +4,33 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow SemVer.
 
+## [0.8.0] - 2026-12-11
+
+### Added
+- **Fleet sparkline ranges extended 5 m … 90 d** (`Graph:` control): 5 m /
+  1 h / 24 h / 7 d / 30 d / 90 d. Backend `/fleet/spark` window bound raised
+  10 080 → 129 600 minutes; bucket count adapts per range (10…30 points).
+- **Exact numbers are always visible, never hover-only**: the card caption
+  carries `Σ <msgs> msgs · [≈]<tok> tok · peak <n>/bucket`; windows of ≤12
+  buckets additionally print the per-bucket message count above each bar;
+  start/middle/end timestamps anchor the x-axis (HTML row — SVG text would
+  stretch under `preserveAspectRatio="none"`).
+
+### Fixed
+- **Σ tokens in/out tile restored** on every fleet card — 0.7.0 removed it;
+  J was right that deleting recorded figures is not a fix. Back with an
+  explicit `Σ` label and a tooltip disclosing these are LIFETIME cumulative
+  engine-recorded input/output tokens across every session ever stored
+  (prompt tokens resend each turn ⇒ input grows with conversation length);
+  the graph beside it is the recent-window view. The two answer different
+  questions; neither replaces the other.
+- **Corrupt localStorage key repaired**: the prefs key had degenerated to
+  `hermes…ings` (U+2026 mojibake) in 0.7.0's bundle — silently splitting
+  stored preferences from their readers. Key restored to
+  `hermes-discovery-one-settings` with a one-time migration that carries
+  any data stored under the corrupt key over and deletes the dead key.
+  Harness F1 made null-safe so a missing key fails as a report, not a crash.
+
 ## [0.7.0] - 2026-12-10
 
 ### Changed
