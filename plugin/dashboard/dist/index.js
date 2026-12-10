@@ -10,6 +10,10 @@
   var WINDOWS = [["5m", 5], ["1h", 60], ["6h", 360], ["24h", 1440], ["All", 0]];
   var FONT_SIZES = [["S", 12.5], ["M", 14], ["L", 16]];
   var REFRESH_OPTS = [["15s", 15], ["30s", 30], ["1m", 60], ["5m", 300], ["Off", 0]];
+  var SORT_KEYS = [["Discovery", "discovery"], ["Name", "name"], ["Last run", "last"],
+                   ["Messages", "msgs"], ["Tokens", "tok"]];
+  var TS_RANGES = [["5m", 5], ["1h", 60], ["6h", 360], ["24h", 1440],
+                   ["7d", 10080], ["30d", 43200]];
   var LS_KEY = "hermes…ings";
 
   function loadPrefs() {
@@ -93,7 +97,7 @@
     { t: "No telemetry, no egress",
       b: "Zero outbound network calls. Your session data, peer names and token\ncounts stay exactly where you put them: in your local state.db." },
     { t: "Small enough to audit",
-      b: "One Python file, one hand-written JavaScript bundle, no build step, no\nnpm dependencies in the shipped artifact. You can audit the entire codebase\nin one sitting \u2014 and the intent is that you do." },
+      b: "The rule was never \u201cone file.\u201d It is that a stranger can\naudit the whole thing in one sitting: no build step, no minification,\nno generated blobs, no npm dependencies in the shipped artifact, every\nline hand-written and reachable from the manifest. When a surface\noutgrows the budget it splits along semantic seams \u2014 never into a\nframework. The file count is not the virtue; the sitting is." },
     { t: "Fail visibly",
       b: "Errors render as errors, with their message. A blank tab is a lie by\nomission. Unknown is rendered as unknown (\u2014), never as zero; a stopped\nservice says STOPPED rather than borrow a live neighbor\u2019s lamp." }
   ];
@@ -137,6 +141,34 @@
   function FleetView(props) {
     var s = useAsync(BASE + "/overview?_r=" + props.nonce);
     var dl = useState(null), deltas = dl[0], setDeltas = dl[1];
+    // Agent ordering: discovery order by default; user choice + direction
+    // persisted in prefs (a stable preference, unlike transient filters).
+    var sk0 = useState(loadPrefs().sort || "discovery"), sortKey = sk0[0], setSortKey = sk0[1];
+    var sd0 = useState(loadPrefs().sortDir || "desc"), sortDir = sd0[0], setSortDir = sd0[1];
+    function pickSort(k) {
+      setSortKey(k);
+      savePrefs(Object.assign(loadPrefs(), { sort: k, sortDir: sortDir }));
+    }
+    function flipDir() {
+      var d = sortDir === "desc" ? "asc" : "desc";
+      setSortDir(d);
+      savePrefs(Object.assign(loadPrefs(), { sortDir: d }));
+    }
+    var sorted = ((s.data && s.data.profiles) || []).slice();
+    if (sortKey !== "discovery") {
+      var mul = sortDir === "asc" ? 1 : -1;
+      var val = {
+        name: function (p) { return String(p.name || ""); },
+        last: function (p) { return p.last_active || 0; },
+        msgs: function (p) { return (p.counts || {}).messages || 0; },
+        tok: function (p) { var c = p.counts || {}; return (c.in_tok || 0) + (c.out_tok || 0); }
+      }[sortKey] || function () { return 0; };
+      sorted.sort(function (a, b) {
+        var va = val(a), vb = val(b);
+        if (typeof va === "string") return mul * va.localeCompare(vb);
+        return mul * (va - vb);
+      });
+    }
     // Diff each completed poll against the previous one. Guarded by a
     // poll counter (nonce), never by object identity: the same poll can
     // only ever be counted once, and identical polls mark nothing.
@@ -166,12 +198,18 @@
     return h("div", null,
       h("div", { className: "mc-toolbar" },
         RefreshBtn({ onClick: props.onRefresh }),
+        h("span", { className: "mc-toggle-lbl" }, "Order:"),
+        Seg(SORT_KEYS, sortKey, pickSort),
+        h("button", { className: "mc-navbtn", onClick: flipDir,
+          title: sortDir === "desc" ? "descending — click for ascending"
+                                    : "ascending — click for descending" },
+          sortDir === "desc" ? "\u2193 desc" : "\u2191 asc"),
         deltas ? h("span", { className: "mc-chip attn", key: "delta",
           title: "profiles whose gateway state, channels or counts moved "
                + "since the previous poll" },
           "\u0394 " + deltas.n + " changed since last poll") : null),
       s.loading ? h(Loader) : s.err ? h(ErrBox, { err: s.err }) :
-      h("div", { className: "mc-grid" }, s.data.profiles.map(function (p) {
+      h("div", { className: "mc-grid" }, sorted.map(function (p) {
         var gw = p.gateway || {};
         var dot = !p.has_db ? "unknown" : (gw.state === "running" ? "ok" : "off");
         var chans = gw.channels || [];
@@ -210,13 +248,91 @@
           })));
       })));
   }
-  function Tile(num, lbl) {
-    return h("div", { className: "mc-tile" },
+  function Tile(num, lbl, title) {
+    return h("div", { className: "mc-tile", title: title || "" },
       h("div", { className: "mc-num" }, num), h("div", { className: "mc-lbl" }, lbl));
   }
 
-  // ── L1 profile ────────────────────────────────────────────────────────
+  // ── L1b agent metrics (time-series graph) ─────────────────────────────
+  function MetricChart(pr) {
+    var d = pr.data;
+    if (!d || !d.buckets || !d.buckets.length)
+      return h("div", { className: "mc-empty" }, "No buckets returned.");
+    var bs = d.buckets, W = 640, H = 150, PAD = 4;
+    var maxN = 1, maxT = 1;
+    bs.forEach(function (b) { if (b.n > maxN) maxN = b.n; if (b.tok > maxT) maxT = b.tok; });
+    var bw = (W - PAD * 2) / bs.length;
+    var bars = bs.map(function (b, i) {
+      var x = PAD + i * bw;
+      var hh = Math.max(b.n ? 2 : 0, Math.round((b.n / maxN) * (H - 24)));
+      var ht = Math.max(b.tn ? 1 : 0, Math.round((b.tn / maxN) * (H - 24)));
+      var dt = new Date(b.t * 1000);
+      var lbl = ("0" + dt.getHours()).slice(-2) + ":" + ("0" + dt.getMinutes()).slice(-2);
+      return h("g", { key: i },
+        h("rect", { x: x + 0.5, y: H - 16 - hh, width: Math.max(1, bw - 1), height: hh,
+          className: "mc-bar" },
+          h("title", null, lbl + " \u00b7 " + b.n + " msgs (" + b.tn + " tool) \u00b7 "
+            + (d.engine_populated ? "" : "\u2248") + b.tok + " tok")),
+        b.tn ? h("rect", { x: x + 0.5, y: H - 16 - ht, width: Math.max(1, bw - 1),
+          height: ht, className: "mc-bar-tool" }) : null,
+        i % Math.ceil(bs.length / 8) === 0
+          ? h("text", { x: x + bw / 2, y: H - 4, className: "mc-barlbl",
+              textAnchor: "middle" }, lbl) : null);
+    });
+    // token sparkline under the bars, own scale
+    var tp = bs.map(function (b, i) {
+      var x = PAD + i * bw + bw / 2;
+      var y = H - 20 - (b.tok / maxT) * 34;
+      return x.toFixed(1) + "," + y.toFixed(1);
+    }).join(" ");
+    return h("svg", { viewBox: "0 0 " + W + " " + H, className: "mc-chart",
+        preserveAspectRatio: "none", role: "img",
+        "aria-label": "activity chart" },
+      h("polyline", { points: tp, className: "mc-tokline", fill: "none" }),
+      bars);
+  }
+  function MetricsView(pr) {
+    var rm0 = useState(1440), mins = rm0[0], setMins = rm0[1];
+    var url = BASE + "/profiles/" + encodeURIComponent(pr.profile)
+      + "/timeseries?minutes=" + mins + "&_r=" + pr.nonce;
+    var s = useAsync(url);
+    return h("div", null,
+      h("div", { className: "mc-toolbar" },
+        RefreshBtn({ onClick: pr.onRefresh }),
+        h("span", { className: "mc-toggle-lbl" }, "Range:"),
+        Seg(TS_RANGES, mins, function (v) { setMins(v); })),
+      s.loading ? h(Loader) : s.err ? h(ErrBox, { err: s.err }) : (function () {
+        var d = s.data || {};
+        var t = d.totals || {};
+        var est = !d.engine_populated;
+        return h("div", null,
+          h("div", { className: "mc-statstop" },
+            Tile(String(t.n || 0), "messages"),
+            Tile(String(t.tn || 0), "of them tool", "role='tool' rows inside the window"),
+            Tile((est ? "\u2248" : "") + tok(t.tok || 0), "tokens" + (est ? " (est.)" : ""),
+              est ? "char estimate ~4 chars/token \u2014 engine recorded none in window"
+                  : "engine-recorded token_count sums"),
+            Tile(String(d.bucket_s != null ? Math.round(d.bucket_s / 60) : "\u2014") + " min",
+              "bucket size", "each bar aggregates this many minutes")),
+          d.note ? h("div", { className: "mc-note" }, d.note) : null,
+          h(MetricChart, { data: d }));
+      })());
+  }
+
+  // ── L1 profile: tab dispatcher (Sessions | Metrics) ───────────────────
+  // One useState only here; the sessions half lives in its own component so
+  // the hook order never depends on the active tab (rules of hooks).
   function ProfileView(props) {
+    var tb0 = useState("sessions"), tab = tb0[0], setTab = tb0[1];
+    return h("div", null,
+      h("div", { className: "mc-toolbar mc-tabsbar" },
+        Seg([["Sessions", "sessions"], ["Metrics", "metrics"]], tab, setTab)),
+      tab === "metrics"
+        ? h(MetricsView, { profile: props.profile, nonce: props.nonce,
+            onRefresh: props.onRefresh })
+        : h(SessionsList, props));
+  }
+  function SessionsList(props) {
     var p = props.params;
     var url = BASE + "/profiles/" + encodeURIComponent(props.profile)
       + "/sessions?w=" + p.w + "&u=" + encodeURIComponent(p.u) + "&limit=50&_r=" + props.nonce;
@@ -293,11 +409,52 @@
   }
 
   // ── L2 session timeline ───────────────────────────────────────────────
+  function ToolResult(pr) {
+    // Parsed role='tool' envelope: metadata badges + substance, collapsible.
+    var tr = pr.tr;
+    var ex0 = useState({}), ex = ex0[0], setEx = ex0[1];
+    var open = !!ex.open;
+    var f = tr.fields || {};
+    var badge = function (k, v, cls) {
+      return h("span", { key: k, className: "mc-trb " + (cls || "") },
+        k + ": " + String(v));
+    };
+    var badges = [];
+    if (f.exit_code !== undefined)
+      badges.push(badge("exit", f.exit_code, Number(f.exit_code) === 0 ? "ok" : "err"));
+    if (f.success !== undefined)
+      badges.push(badge("success", f.success ? "yes" : "no", f.success ? "ok" : "err"));
+    if (f.lint) badges.push(badge("lint", f.lint, /error/i.test(String(f.lint)) ? "err" : ""));
+    if (f.status) badges.push(badge("status", f.status));
+    if (f.error) badges.push(badge("error", String(f.error).slice(0, 80), "err"));
+    if (f.files_modified !== undefined) badges.push(badge("files", f.files_modified));
+    if (f.bytes_written !== undefined) badges.push(badge("bytes", f.bytes_written));
+    if (f.verified !== undefined) badges.push(badge("verified", f.verified ? "yes" : "no"));
+    var body = tr.text || "";
+    var long = body.length > 400;
+    return h("div", { className: "mc-tres" },
+      badges.length ? h("div", { className: "mc-trbs" }, badges) : null,
+      body ? h("div", null,
+        h("div", { className: "mc-body pre" + (long && !open ? " clamped" : ""),
+          onClick: long ? function () {
+            var n = Object.assign({}, ex); n.open = !n.open; setEx(n);
+          } : null },
+          body.slice(0, long && !open ? 400 : body.length)
+            + (long && !open ? " \u2026" : "")
+            + (tr.trunc ? " \u2026[clipped at server limit]" : "")),
+        long ? h("button", { className: "mc-navbtn mc-trmore",
+          onClick: function () {
+            var n = Object.assign({}, ex); n.open = !n.open; setEx(n);
+          } }, open ? "collapse" : "show full response") : null)
+        : h("span", { className: "mc-body" }, "(empty response)"));
+  }
   function SessionView(props) {
     var p = props.params;
+    var ft0 = useState(false), fullTxt = ft0[0], setFullTxt = ft0[1];
     var url = BASE + "/sessions/" + encodeURIComponent(props.session.id)
       + "/messages?mc_profile=" + encodeURIComponent(props.profile)
-      + "&w=" + p.w + "&scope=" + p.scope + "&limit=300&_r=" + props.nonce;
+      + "&w=" + p.w + "&scope=" + p.scope + "&limit=300"
+      + (fullTxt ? "&full=true" : "") + "&_r=" + props.nonce;
     var s = useAsync(url);
     var exp = useState({}), expanded = exp[0], setExpanded = exp[1];
     var hr = useState({}), hiddenRoles = hr[0], setHiddenRoles = hr[1];
@@ -352,6 +509,12 @@
           onClick: function () { nav(-1); } }, "\u2190 prev"),
         h("button", { className: "mc-navbtn", disabled: idx < 0 || idx >= sibs.length - 1,
           onClick: function () { nav(1); } }, "next \u2192"),
+        h("button", { className: "mc-navbtn" + (fullTxt ? " on" : ""),
+          title: fullTxt
+            ? "FULL TEXT on: bodies up to 100k chars, tool results parsed whole"
+            : "clipped at 6k chars — click for full text",
+          onClick: function () { setFullTxt(!fullTxt); } },
+          fullTxt ? "full \u2713" : "full"),
         RefreshBtn({ onClick: props.onRefresh })),
       s.loading ? h(Loader) : s.err ? h(ErrBox, { err: s.err }) : h("div", null,
         h("div", { className: "mc-statstop" },
@@ -419,13 +582,15 @@
                 }),
                 argsOpen ? h("pre", { className: "mc-args" },
                   ta.map(function (t) { return "// " + t.name + "\n" + t.args + (t.args_trunc ? " \u2026[args truncated]" : ""); }).join("\n\n")) : null) : null,
-              (!m.content && !ta.length) ? h("span", { className: "mc-body" }, "(empty)") : null,
-              m.content ? h("div", {
-                className: "mc-body pre" + (long && !isOpen ? " clamped" : ""),
-                onClick: long ? function () {
-                  var n = Object.assign({}, expanded); n[m.id] = !n[m.id]; setExpanded(n);
-                } : null
-              }, m.content + (m.truncated ? " \u2026[truncated]" : "")) : null,
+              (!m.content && !ta.length && !m.tool_result) ? h("span", { className: "mc-body" }, "(empty)") : null,
+              m.tool_result
+                ? h(ToolResult, { tr: m.tool_result })
+                : m.content ? h("div", {
+                  className: "mc-body pre" + (long && !isOpen ? " clamped" : ""),
+                  onClick: long ? function () {
+                    var n = Object.assign({}, expanded); n[m.id] = !n[m.id]; setExpanded(n);
+                  } : null
+                }, m.content + (m.truncated ? " \u2026[truncated]" : "")) : null,
               metrics.length ? h("span", { className: "mc-metrics" },
                 metrics.map(function (mt, i) {
                   var o = typeof mt === "string" ? { text: mt } : mt;
@@ -450,8 +615,11 @@
     var dn = useState(!!prefsInit.dense), dense = dn[0], setDense = dn[1];
     var eo = useState(false), ethosOpen = eo[0], setEthosOpen = eo[1];
 
-    useEffect(function () { savePrefs({ fs: fontSize, dense: dense, rsec: refreshSec }); },
-      [fontSize, dense, refreshSec]);
+    useEffect(function () {
+      // merge, don't clobber: fleet sort prefs live in the same blob
+      savePrefs(Object.assign(loadPrefs(),
+        { fs: fontSize, dense: dense, rsec: refreshSec }));
+    }, [fontSize, dense, refreshSec]);
     // ESC closes the ethos modal
     useEffect(function () {
       if (!ethosOpen) return;
@@ -488,7 +656,12 @@
     var body;
     if (view.level === "fleet") {
       body = h(FleetView, { nonce: nonce, onRefresh: onRefresh,
-        onOpen: function (name) { setView({ level: "profile", profile: name }); } });
+        onOpen: function (name) {
+          // the search filter is DATA-scoped: switching agents clears it,
+          // otherwise a stale filter silently empties the next profile
+          setParams(Object.assign({}, params, { u: "" }));
+          setView({ level: "profile", profile: name });
+        } });
     } else if (view.level === "profile") {
       body = h(ProfileView, {
         profile: view.profile, params: params, nonce: nonce, onRefresh: onRefresh,

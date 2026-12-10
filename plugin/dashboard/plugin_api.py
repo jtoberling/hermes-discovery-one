@@ -23,7 +23,7 @@ from fastapi import APIRouter, HTTPException, Query
 router = APIRouter()
 
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 
 
 def _hermes_home() -> Path:
@@ -109,6 +109,67 @@ def _sender_of(body):
     """Best-effort per-message sender from embedded gateway origin JSON."""
     m = _USER_NAME_RE.search(body) or _USER_ID_RE.search(body)
     return m.group(1) if m else None
+
+
+# Keys whose value is the substantive tool output, in preference order.
+_TRESULT_TEXT_KEYS = ("output", "content", "result", "text", "stdout",
+                      "diff", "message", "stderr")
+# Scalar metadata worth surfacing as badges beside the output.
+_TRESULT_META_KEYS = (("exit_code", "exit_code"), ("success", "success"),
+                      ("verified", "verified"), ("lint", "lint"),
+                      ("files_modified", "files_modified"),
+                      ("bytes_written", "bytes_written"),
+                      ("error", "error"), ("status", "status"))
+
+
+def _tool_result(raw: str, clip_len: int = 6000):
+    """Parse a role='tool' message body into display parts.
+
+    The engine stores tool results as JSON envelopes ({\"output\":…, \"exit_code\":…},
+    {\"content\":…}, {\"success\":…, \"diff\":…}, …). Rendering the raw JSON soup is
+    unreadable; this extracts the substance. Parsing happens on the FULL body
+    before clipping, so a clipped envelope still yields badges + partial text.
+    Non-JSON bodies pass through as plain text (never fabricated structure)."""
+    if not raw:
+        return None
+    s = raw.strip()
+    if not (s.startswith("{") and s.endswith("}")):
+        return {"kind": "plain", "text": raw[:clip_len],
+                "trunc": len(raw) > clip_len, "fields": {}}
+    try:
+        o = json.loads(s)
+    except Exception:
+        return {"kind": "plain", "text": raw[:clip_len],
+                "trunc": len(raw) > clip_len, "fields": {}}
+    if not isinstance(o, dict):
+        return {"kind": "plain", "text": raw[:clip_len],
+                "trunc": len(raw) > clip_len, "fields": {}}
+    fields = {}
+    for src_key, out_key in _TRESULT_META_KEYS:
+        v = o.get(src_key)
+        if v is None or isinstance(v, (dict, list)):
+            continue
+        if isinstance(v, str):
+            v = v.strip()
+            # Empty strings are noise everywhere except a zero exit code.
+            if not v and src_key != "exit_code":
+                continue
+            v = v[:200]
+        fields[out_key] = v
+    text = None
+    for k in _TRESULT_TEXT_KEYS:
+        v = o.get(k)
+        if isinstance(v, str) and v:
+            text = v
+            break
+    if text is None:
+        # No known text key: render remaining scalar fields compactly rather
+        # than dumping the whole envelope.
+        rest = {k: v for k, v in o.items()
+                if not isinstance(v, (dict, list)) and k not in fields}
+        text = json.dumps(rest, ensure_ascii=False, indent=1) if rest else ""
+    return {"kind": "json", "text": text[:clip_len],
+            "trunc": len(text) > clip_len, "fields": fields}
 
 
 def _estimate_tokens(text: str) -> int:
@@ -338,6 +399,65 @@ async def sessions(name: str,
     return {"profile": name, "window_min": w, "user_filter": u, "sessions": out}
 
 
+@router.get("/profiles/{name}/timeseries")
+async def timeseries(name: str,
+                     minutes: int = Query(1440, ge=5, le=43200),
+                     buckets: int = Query(48, ge=6, le=120)):
+    """Epoch-aligned activity buckets for the per-agent metrics view.
+
+    Honesty rules (ETHOS 1/3): message counts are exact SELECTs; token
+    figures come from engine-recorded token_count when ANY row in the
+    window carries it, otherwise they are char estimates (~4 chars/token)
+    flagged est=True. Empty buckets are emitted as zeros — absence of
+    activity is data, not a hole in the chart."""
+    d = _resolve_profile(name)
+    now = time.time()
+    start = now - minutes * 60
+    bs = max(5, int(minutes * 60 / buckets))
+    con = _conn(d)
+    try:
+        rows = con.execute(
+            "SELECT (CAST(timestamp AS INTEGER) / ?) * ? AS b,"
+            " COUNT(*),"
+            " SUM(CASE WHEN role = 'tool' THEN 1 ELSE 0 END),"
+            " COALESCE(SUM(token_count), 0),"
+            " COALESCE(SUM(LENGTH(COALESCE(content, ''))), 0)"
+            " FROM messages"
+            " WHERE timestamp >= ? AND timestamp <= ?"
+            " GROUP BY b ORDER BY b",
+            (bs, bs, start, now)).fetchall()
+    finally:
+        con.close()
+    engine_pop = any(r[3] for r in rows)
+    idx = {int(r[0]): r for r in rows}
+    first = (int(start) // bs) * bs
+    out = []
+    n_buckets = int((now - first) // bs) + 1
+    tot_n = tot_t = tot_tok = 0
+    for i in range(n_buckets):
+        b = first + i * bs
+        r = idx.get(b)
+        n = r[1] if r else 0
+        tn = r[2] if r else 0
+        raw_tok = r[3] if r else 0
+        chars = r[4] if r else 0
+        if engine_pop:
+            tv = raw_tok
+        else:
+            tv = chars // 4 if chars else 0
+        tot_n += n
+        tot_t += tn
+        tot_tok += tv
+        out.append({"t": b, "n": n, "tn": tn, "tok": tv})
+    return {"profile": name, "minutes": minutes, "bucket_s": bs,
+            "engine_populated": engine_pop,
+            "note": "" if engine_pop else
+                    "token figures estimated (~4 chars/token); "
+                    "engine did not record per-message tokens in window",
+            "totals": {"n": tot_n, "tn": tot_t, "tok": tot_tok},
+            "buckets": out}
+
+
 @router.get("/sessions/{sid}/messages")
 async def messages(sid: str,
                    mc_profile: str = Query(..., min_length=1, max_length=64,
@@ -391,6 +511,9 @@ async def messages(sid: str,
             continue  # never displayed; counted in meta_hidden
         body = (content or "").replace("\r", "")
         truncated = len(body) > clip_len
+        # role='tool' bodies are JSON envelopes; parse the substance out of
+        # them BEFORE clipping so badges survive even on huge outputs.
+        tres = _tool_result(body, clip_len) if role == "tool" else None
         gap_ms = int(round((ts - prev_ts) * 1000)) if (prev_ts and ts and ts >= prev_ts) else None
         prev_ts = ts if (prev_ts is None or (ts and ts >= prev_ts)) else prev_ts
         # Engine-provided per-message tokens are almost always NULL in practice;
@@ -405,6 +528,7 @@ async def messages(sid: str,
         msgs.append({"id": mid, "ts": ts, "role": role,
                      "content": body[:clip_len], "truncated": truncated,
                      "tool_args": _tool_args(tool_calls, arg_clip),
+                     "tool_result": tres,
                      "tool_name": tool_name, "token_count": tok_val,
                      "token_estimated": tok_est, "gap_ms": gap_ms,
                      "sender": _sender_of(body) if role == "user" else None})

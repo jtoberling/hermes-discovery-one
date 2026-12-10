@@ -57,8 +57,9 @@ reconciles every row — shown, filtered, hidden — so the numbers always add u
   across reloads.
 - **Honest counters** — every filtered-out row is accounted for. If a number
   moved, you can explain why.
-- **Tiny footprint** — one Python file, one dependency-free JS bundle, no
-  build step, no telemetry, no outbound calls.
+- **Auditable footprint** — hand-written source, no build step, no
+  telemetry, no outbound calls; single files until they outgrow one
+  sitting, then semantic siblings — never a framework (ETHOS §6).
 
 ## See it before you install it
 

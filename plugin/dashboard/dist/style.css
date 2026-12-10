@@ -99,6 +99,25 @@
 .mc-sender{display:inline-block;margin:0 0 3px;padding:1px 8px;border-radius:99px;
   border:1px solid rgba(167,139,250,.45);background:rgba(167,139,250,.10);
   color:#a78bfa;font-size:.72em;font-weight:700}
+/* ── 0.6.0: metrics chart, tool results, tabs, sort bar ─────────────── */
+.mc-tabsbar{margin-bottom:10px}
+.mc-chart{width:100%;height:auto;max-height:220px;background:var(--color-card,#161a22);
+  border:1px solid var(--color-border,#2a2f3a);border-radius:10px;display:block}
+.mc-bar{fill:color-mix(in srgb,var(--color-primary,#7aa2f7) 55%,transparent)}
+.mc-bar-tool{fill:color-mix(in srgb,var(--color-warning,#ffd479) 60%,transparent)}
+.mc-tokline{stroke:color-mix(in srgb,var(--color-success,#4ade80) 70%,transparent);stroke-width:1.5}
+.mc-barlbl{fill:var(--color-muted-foreground,#888);font-size:9px}
+.mc-note{font-size:.8em;opacity:.65;margin:4px 0 8px}
+.mc-tres{margin-top:2px}
+.mc-trbs{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:4px}
+.mc-trb{font-size:.72em;padding:1px 8px;border-radius:99px;border:1px solid var(--color-border,#2a2f3a);opacity:.85}
+.mc-trb.ok{color:var(--color-success,#4ade80);border-color:color-mix(in srgb,var(--color-success,#4ade80) 45%,transparent)}
+.mc-trb.err{color:var(--color-destructive,#ff6b6b);border-color:color-mix(in srgb,var(--color-destructive,#ff6b6b) 45%,transparent)}
+.mc-trmore{margin-top:5px;font-size:.78em}
+@media (max-width:480px){
+  .mc-toolbar{gap:6px}
+  .mc-tabsbar .mc-seg button{padding:6px 10px}
+}
 /* ── ETHOS modal ─────────────────────────────────────────────────────── */
 .mc-ethos-btn{white-space:nowrap}
 .mc-ethos-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;

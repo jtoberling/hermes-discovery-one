@@ -114,10 +114,14 @@ need not send.
 
 ## 6. Small enough to audit
 
-One Python file. One hand-written JavaScript bundle. No build step, no npm
-dependencies in the shipped artifact, no generated minified blobs nobody
-can read. You can audit the entire codebase in one sitting — and the intent
-is that you do.
+The rule was never "one file." It is that a stranger can audit the whole
+thing in one sitting: no build step, no minification, no generated blobs
+nobody can read, no npm dependencies in the shipped artifact, every line
+hand-written and reachable from the manifest. While a file fits that
+budget it stays a single file; when a surface outgrows it (roughly 800
+lines), it splits along a semantic seam — queries beside routes, chart
+geometry beside views — into plainly named siblings, never into a
+framework. The file count is not the virtue. The sitting is.
 
 HAL was a black box behind a red lens; shutting him down meant powering him
 off piece by piece, opening panels, exposing memory banks, trusting that

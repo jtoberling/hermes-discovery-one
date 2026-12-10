@@ -4,6 +4,37 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow SemVer.
 
+## [0.6.0] - 2026-12-10
+
+### Added
+- **Per-agent Metrics tab** (profile view): time-series activity chart —
+  message bars with tool-call overlay, token sparkline, range selector
+  (5m … 30d), totals tiles. Token figures are engine-recorded when
+  available, otherwise clearly marked as ≈ char estimates; bucket size
+  disclosed on every figure. New read-only `/timeseries` endpoint.
+- **Tool-result parsing**: `role=tool` bodies (JSON envelopes with
+  output/content/exit_code/success/lint/…) are parsed into metadata
+  badges + readable substance instead of raw JSON soup; long responses
+  collapse behind an explicit "show full response" control.
+- **Full-text toggle** in the session toolbar: lifts the 6k-char body
+  clip to the backend's 100k limit on demand (was unreachable before —
+  the `full` parameter existed but no UI could set it).
+- **Fleet agent ordering**: sort by Discovery / Name / Last run /
+  Messages / Tokens, ascending/descending flip; choice persisted in
+  localStorage alongside font size and refresh interval.
+
+### Changed
+- Switching agents from the fleet page now clears the data-scoped search
+  filter — a stale filter no longer silently empties the next profile.
+- localStorage prefs writes merge instead of clobber (sort choice and
+  display prefs coexist).
+- ETHOS §6 rewritten: the invariant is *auditability in one sitting*,
+  not a literal file count — files split along semantic seams (~800-line
+  budget) instead of pretending complexity away. README updated to match.
+
+### Fixed
+- React warning: SVG `text-anchor` → `textAnchor` (harness caught it).
+
 ## [0.5.0] - 2026-12-10
 
 ### Added

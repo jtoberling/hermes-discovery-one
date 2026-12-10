@@ -39,7 +39,14 @@ const FIXTURES = {
       last_active: Date.now()/1000 - 120,
       counts: { sessions: 291, messages: 5000, in_tok: 123456, out_tok: 65432, open: 7 },
       sources: [ { src: "cron", n: 153 }, { src: "matrix", n: 81 }, { src: "telegram", n: 23 },
-                 { src: "tui", n: 9 }, { src: "kanban", n: 9 }, { src: "wat?", n: 2 } ] } ] },
+                 { src: "tui", n: 9 }, { src: "kanban", n: 9 }, { src: "wat?", n: 2 } ] },
+    { name: "aaa-cassandra", is_default: false, has_db: true,
+      gateway: { state: "running", mode: "standalone", version: "0.23.2",
+                 channels: [ { name: "signal", state: "connected", error: false, attention: false } ],
+                 stale_ignored: 0, platforms: {} },
+      last_active: Date.now()/1000 - 7200,
+      counts: { sessions: 40, messages: 900, in_tok: 30000, out_tok: 12000, open: 2 },
+      sources: [ { src: "signal", n: 40 } ] } ] },
   sessions: { profile: "default", window_min: 1440, user_filter: "", sessions: [
     { id: "s1", title: "Casual greeting check-in", peer: "jtoberling", src: "matrix",
       model: "qwen", last: Date.now()/1000 - 60, msgs: 65, tools: 32, in_tok: 1000, out_tok: 200,
@@ -47,6 +54,17 @@ const FIXTURES = {
     { id: "s2", title: "Second session", peer: null, src: "local",
       model: null, last: Date.now()/1000 - 3600, msgs: 4, tools: 1, in_tok: 10, out_tok: 2,
       state: "ended", state_note: "user_reset" }]},
+  timeseries: { profile: "default", minutes: 1440, bucket_s: 1800, engine_populated: false,
+    note: "token figures estimated (~4 chars/token); engine did not record per-message tokens in window",
+    totals: { n: 1234, tn: 567, tok: 98000 },
+    buckets: (function () {
+      var now = Math.floor(Date.now() / 1000), bs = 1800, out = [];
+      for (var i = 47; i >= 0; i--) {
+        var t = now - i * bs;
+        out.push({ t: t, n: (i % 7) * 13, tn: (i % 5) * 4, tok: (i % 11) * 900 });
+      }
+      return out;
+    })() },
   messages: { session: { id: "s1", title: "Casual greeting check-in", peer: "jtoberling",
       src: "matrix", model: "qwen", last: Date.now()/1000 - 60, declared_msgs: 65, declared_tools: 32,
       in_tok: 45000, out_tok: 3100, reas_tok: 900, api_calls: 15,
@@ -58,11 +76,14 @@ const FIXTURES = {
       { id: 0, ts: Date.now()/1000 - 86400 * 2, role: "user", content: "two days ago hello", tool_args: [], tool_name: null, token_count: 7, token_estimated: false, gap_ms: null },
       { id: 1, ts: Date.now()/1000 - 300, role: "user", content: 'szeva {"platform": "matrix", "user_id": "@dora:example.org", "user_name": "Dora"}', tool_args: [], tool_name: null, token_count: 9, token_estimated: true, gap_ms: null, sender: "Dora" },
       { id: 2, ts: Date.now()/1000 - 299, role: "assistant", content: "", tool_args: [{ name: "terminal", args: '{"command":"ls -la"}', args_len: 22, args_trunc: false }], tool_name: null, token_count: 120, token_estimated: true, gap_ms: 1000 },
-      { id: 3, ts: Date.now()/1000 - 298, role: "tool", content: "x".repeat(500), tool_args: [], tool_name: "terminal", token_count: 512, token_estimated: true, gap_ms: 6850000 }],
+      { id: 3, ts: Date.now()/1000 - 298, role: "tool", content: "x".repeat(500), tool_args: [], tool_name: "terminal", token_count: 512, token_estimated: true, gap_ms: 6850000,
+        tool_result: { kind: "json", text: "total 42\ndrwxr-xr-x  6 j j 4096 Dec 10 09:00 .\n-rw-r--r--  1 j j  512 Dec 10 09:14 harness.js\n-rw-r--r--  1 j j  1024 Dec 10 08:59 plugin_api.py\ndrwxr-xr-x  3 j j 4096 Dec  9 22:10 dist", trunc: false,
+          fields: { exit_code: 0, files_modified: 2 } } }],
     counters: { shown: 3, meta_hidden: 1 }}};
 
 function fetchJSON(url) {
   if (url.includes("/overview")) return Promise.resolve(FIXTURES.overview);
+  if (url.includes("/timeseries")) return Promise.resolve(FIXTURES.timeseries);
   if (url.includes("/sessions?")) return Promise.resolve(FIXTURES.sessions);
   if (url.includes("/messages?")) {
     const scope = (url.match(/[?&]scope=([^&]+)/) || [, "session"])[1];
@@ -310,6 +331,67 @@ function report(label) {
       if (document.querySelector(".mc-ethos-modal")) problems.push("ETHOS modal did not close via backdrop");
     }
   }
+  // ── Phase F: 0.6.0 — sort, metrics chart, tool results, full-text ──
+  // F1 fleet sort controls
+  await clickEl(findBtn("Fleet", ".mc-crumb"));
+  const namesOf = () => [...document.querySelectorAll(".mc-card .mc-pname")].map(e => e.textContent.trim());
+  const discoveryOrder = namesOf();
+  if (discoveryOrder[0] !== "default") problems.push("F1: discovery order broken: " + discoveryOrder.join(","));
+  await clickEl([...document.querySelectorAll(".mc-toolbar .mc-seg button")].find(b => b.textContent.trim() === "Name"));
+  const nameDesc = namesOf();
+  if (nameDesc[0] !== "default") problems.push("F1: Name/desc wrong order: " + nameDesc.join(","));
+  await clickEl(findBtn("desc", ".mc-navbtn"));   // flip to asc
+  const nameAsc = namesOf();
+  if (nameAsc[0] !== "aaa-cassandra") problems.push("F1: Name/asc wrong order: " + nameAsc.join(","));
+  if (!window.localStorage.getItem("hermes…ings").includes('"sort":"name"'))
+    problems.push("F1: sort pref not persisted");
+  // back to discovery
+  await clickEl([...document.querySelectorAll(".mc-toolbar .mc-seg button")].find(b => b.textContent.trim() === "Discovery"));
+
+  // F2 metrics tab: chart, totals, est. disclosure
+  await clickEl(document.querySelector(".mc-card"));
+  await clickEl([...document.querySelectorAll(".mc-tabsbar .mc-seg button")].find(b => b.textContent.trim() === "Metrics"));
+  const chart = document.querySelector("svg.mc-chart");
+  if (!chart) problems.push("F2: chart svg missing in Metrics tab");
+  else {
+    const bars = chart.querySelectorAll("rect.mc-bar").length;
+    if (bars !== FIXTURES.timeseries.buckets.length)
+      problems.push("F2: bars " + bars + " != buckets " + FIXTURES.timeseries.buckets.length);
+    if (!chart.querySelector("polyline.mc-tokline")) problems.push("F2: token sparkline missing");
+    const top = document.querySelector(".mc-statstop").textContent;
+    if (!/1234/.test(top) || !/567/.test(top)) problems.push("F2: totals tiles wrong: " + top.slice(0, 120));
+    if (!/\u224898k/.test(top)) problems.push("F2: estimated-token ≈ marker missing: " + top.slice(0, 160));
+    if (!document.querySelector(".mc-note")) problems.push("F2: estimation note missing");
+  }
+  // range switch refetches (fixture is static; assert no crash + Range seg present)
+  await clickEl([...document.querySelectorAll(".mc-toolbar .mc-seg button")].find(b => b.textContent.trim() === "7d"));
+  if (!document.querySelector("svg.mc-chart")) problems.push("F2: chart gone after range switch");
+  // back to Sessions tab
+  await clickEl([...document.querySelectorAll(".mc-tabsbar .mc-seg button")].find(b => b.textContent.trim() === "Sessions"));
+  if (!document.querySelector(".mc-sessrow")) problems.push("F2: sessions list not restored");
+
+  // F3 tool result parsing in timeline
+  await clickEl(document.querySelector(".mc-sessrow"));
+  const tres = document.querySelector(".mc-tres");
+  if (!tres) problems.push("F3: .mc-tres tool-result block missing");
+  else {
+    if (!/exit: 0/.test(tres.textContent)) problems.push("F3: exit badge missing: " + tres.textContent.slice(0, 100));
+    if (!/total 42/.test(tres.textContent)) problems.push("F3: parsed substance missing");
+    if (/"x{10}/.test(tres.textContent) || /xxxxx/.test(tres.textContent))
+      problems.push("F3: raw content still shown alongside parsed result");
+  }
+
+  // F4 full-text toggle
+  const fullBtn = [...document.querySelectorAll(".mc-toolbar .mc-navbtn")].find(b => /^full/.test(b.textContent.trim()));
+  if (!fullBtn) problems.push("F4: full-text toggle missing");
+  else {
+    if (!/^full$/.test(fullBtn.textContent.trim())) problems.push("F4: toggle starts engaged");
+    await clickEl(fullBtn);
+    const again = [...document.querySelectorAll(".mc-toolbar .mc-navbtn")].find(b => /^full/.test(b.textContent.trim()));
+    if (!/full \u2713/.test(again.textContent)) problems.push("F4: toggle did not engage: " + again.textContent);
+    await clickEl(again);
+  }
+
   console.log("--- PROBLEMS (" + problems.length + ") ---");
   for (const p of problems) console.log(p.slice(0, 400));
   process.exit(problems.some(p => p.startsWith("IIFE") || p.startsWith("window.error") || /Objects are not valid|Cannot read|is not a function|Invalid hook/i.test(p)) ? 2 : 0);
