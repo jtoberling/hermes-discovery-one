@@ -1,0 +1,8 @@
+name: hermes-discovery-one
+version: 0.5.0
+description: Read-only fleet observatory - profiles, sessions and timelines with honest numbers (dashboard-only, zero writes)
+author: jtoberling
+license: MIT
+homepage: https://github.com/jtoberling/hermes-discovery-one
+requires_hermes: ">=0.23.0"
+tags: [dashboard, observability, monitoring]
