@@ -3,10 +3,19 @@
 // capture every console.error / uncaught exception.
 const fs = require("fs");
 const { JSDOM } = require("jsdom");
-const { createRequire } = require("module");
-const webReq = createRequire("/home/hermes/.hermes/hermes-agent/web/package.json");
-const React = webReq("react");
-const ReactDOM = webReq("react-dom/client");
+// React resolution: prefer the repo-local copy (tests/node_modules), fall
+// back to the Hermes Agent web bundle so the harness survives scratch prunes
+// AND agent upgrades without breaking.
+let React, ReactDOM;
+try {
+  React = require("react");
+  ReactDOM = require("react-dom/client");
+} catch (e) {
+  const { createRequire } = require("module");
+  const webReq = createRequire("/home/hermes/.hermes/hermes-agent/web/package.json");
+  React = webReq("react");
+  ReactDOM = webReq("react-dom/client");
+}
 
 const dom = new JSDOM(`<!doctype html><html><body><div id="root"></div></body></html>`,
   { pretendToBeVisual: true, url: "http://192.168.1.42:9119/hermes-discovery-one" });

@@ -3,6 +3,8 @@
   "private": true,
   "description": "Regression harness for the Discovery One dashboard plugin",
   "dependencies": {
-    "jsdom": "^26.0.0"
+    "jsdom": "^26.0.0",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0"
   }
 }
