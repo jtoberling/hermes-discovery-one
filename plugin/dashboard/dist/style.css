@@ -99,6 +99,26 @@
 .mc-sender{display:inline-block;margin:0 0 3px;padding:1px 8px;border-radius:99px;
   border:1px solid rgba(167,139,250,.45);background:rgba(167,139,250,.10);
   color:#a78bfa;font-size:.72em;font-weight:700}
+/* ── ETHOS modal ─────────────────────────────────────────────────────── */
+.mc-ethos-btn{white-space:nowrap}
+.mc-ethos-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;
+  display:flex;align-items:center;justify-content:center;padding:4vh 3vw}
+.mc-ethos-modal{background:var(--color-card,#161a22);border:1px solid var(--color-border,#2a2f3a);
+  border-radius:14px;max-width:720px;width:100%;max-height:92vh;display:flex;flex-direction:column;
+  box-shadow:0 18px 60px rgba(0,0,0,.5)}
+.mc-ethos-head{display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:14px 18px;border-bottom:1px solid var(--color-border,#2a2f3a)}
+.mc-ethos-title{font-weight:700;letter-spacing:.14em;font-size:1.05em}
+.mc-ethos-body{padding:16px 20px;overflow-y:auto;font-size:.95em;line-height:1.55}
+.mc-ethos-lede{opacity:.8;margin:0 0 14px;font-style:italic}
+.mc-ethos-sec{margin-bottom:13px}
+.mc-ethos-st{font-weight:650;color:var(--color-primary,var(--color-accent,#7aa2f7));margin-bottom:2px}
+.mc-ethos-sb{opacity:.82;white-space:pre-line}
+.mc-ethos-foot{opacity:.55;font-size:.85em;margin-top:14px;border-top:1px solid var(--color-border,#2a2f3a);padding-top:10px}
+@media (max-width:480px){
+  .mc-ethos-modal{max-height:96vh;border-radius:10px}
+  .mc-ethos-body{padding:12px 14px}
+}
 .mc-chans{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}
 .mc-chan{font-size:.68em;font-weight:700;letter-spacing:.05em;text-transform:lowercase;
   padding:0 7px;border-radius:99px;border:1px solid currentColor;opacity:.85;white-space:nowrap;cursor:default}

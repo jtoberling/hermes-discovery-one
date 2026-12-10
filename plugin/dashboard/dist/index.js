@@ -80,6 +80,24 @@
     return s;
   }
 
+  // ── ETHOS modal content (condensed from ETHOS.md, English) ──────────
+  var ETHOS_SECTIONS = [
+    { t: "Truth over comfort",
+      b: "Nothing is shown that the engine did not record. Session states come\nonly from stored columns \u2014 no invented \u201ctyping\u2026\u201d ghosts. Where estimation\nis unavoidable (per-message tokens while the engine stores NULL), every\nestimated number wears a visible \u2248 marker. Measured and estimated values\nare never rendered identically." },
+    { t: "Read-only, always",
+      b: "Every database connection opens mode=ro. The plugin physically cannot\nmutate what it observes \u2014 an observatory that can also fire thrusters is\nnot an observatory. Every query is parameterized; nothing is interpolated\ninto SQL." },
+    { t: "Numbers must reconcile",
+      b: "Shown rows + hidden rows = total rows, always. Filtering adjusts a\nvisible counter, never silently deletes truth. If a number moved between\ntwo refreshes, the page can explain why." },
+    { t: "Quarantine, don\u2019t decorate",
+      b: "Gateway entries written by dead processes, or untouched beyond the\nstaleness horizon, are counted and set aside (\u201cN stale ignored\u201d) \u2014 never\nrendered as live connectivity. A green chip for a channel whose writer died\nmonths ago is a calm lie; this plugin exists to prevent those." },
+    { t: "No telemetry, no egress",
+      b: "Zero outbound network calls. Your session data, peer names and token\ncounts stay exactly where you put them: in your local state.db." },
+    { t: "Small enough to audit",
+      b: "One Python file, one hand-written JavaScript bundle, no build step, no\nnpm dependencies in the shipped artifact. You can audit the entire codebase\nin one sitting \u2014 and the intent is that you do." },
+    { t: "Fail visibly",
+      b: "Errors render as errors, with their message. A blank tab is a lie by\nomission. Unknown is rendered as unknown (\u2014), never as zero; a stopped\nservice says STOPPED rather than borrow a live neighbor\u2019s lamp." }
+  ];
+
   // ── chrome ────────────────────────────────────────────────────────────
   function Crumbs(props) {
     var items = props.items || [];
@@ -430,9 +448,17 @@
     var lu = useState(null), lastUpdated = lu[0], setLastUpdated = lu[1];
     var fz = useState(prefsInit.fs || 14), fontSize = fz[0], setFontSize = fz[1];
     var dn = useState(!!prefsInit.dense), dense = dn[0], setDense = dn[1];
+    var eo = useState(false), ethosOpen = eo[0], setEthosOpen = eo[1];
 
     useEffect(function () { savePrefs({ fs: fontSize, dense: dense, rsec: refreshSec }); },
       [fontSize, dense, refreshSec]);
+    // ESC closes the ethos modal
+    useEffect(function () {
+      if (!ethosOpen) return;
+      function onKey(e) { if (e.key === "Escape") setEthosOpen(false); }
+      window.addEventListener("keydown", onKey);
+      return function () { window.removeEventListener("keydown", onKey); };
+    }, [ethosOpen]);
     // central ticker: 1s countdown -> nonce bump; views refetch on nonce
     useEffect(function () {
       if (!refreshSec) { setCountdown(0); return; }
@@ -479,6 +505,9 @@
       h("div", { className: "mc-titlebar" },
         h("span", { className: "mc-title" }, "Discovery One"),
         h("span", { className: "mc-sub" }, "profiles \u2192 sessions \u2192 timeline"),
+        h("button", { className: "mc-navbtn mc-ethos-btn",
+          onClick: function () { setEthosOpen(true); },
+          title: "Read the operating principles of this plugin" }, "\u26a7 Ethos"),
         h("span", { className: "mc-live" },
           h("span", { className: "mc-seg" }, FONT_SIZES.map(function (o) {
             return h("button", { key: o[0], className: fontSize === o[1] ? "on" : "",
@@ -492,7 +521,31 @@
             refreshSec
               ? ("\u27f3 " + countdown + "s" + (lastUpdated ? " \u00b7 upd " + hhmmss(lastUpdated / 1000) : ""))
               : "manual only"))),
-      h(Crumbs, { items: crumbs }), body);
+      h(Crumbs, { items: crumbs }), body,
+      ethosOpen ? h("div", { className: "mc-ethos-backdrop",
+        onClick: function () { setEthosOpen(false); } },
+        h("div", { className: "mc-ethos-modal", role: "dialog", "aria-modal": "true",
+          "aria-label": "Discovery One ethos",
+          onClick: function (e) { e.stopPropagation(); } },
+          h("div", { className: "mc-ethos-head" },
+            h("span", { className: "mc-ethos-title" }, "ETHOS"),
+            h("button", { className: "mc-navbtn",
+              onClick: function () { setEthosOpen(false); },
+              title: "close (Esc)" }, "\u2715 Close")),
+          h("div", { className: "mc-ethos-body" },
+            h("p", { className: "mc-ethos-lede" },
+              "This plugin is named after Discovery One, the ship HAL 9000 runs. "
+              + "A ship\u2019s instrument panel does not flatter its crew. These are the "
+              + "rules this project keeps \u2014 each one exists because violating it "
+              + "would have made the numbers lie."),
+            ETHOS_SECTIONS.map(function (sec, i) {
+              return h("div", { className: "mc-ethos-sec", key: i },
+                h("div", { className: "mc-ethos-st" }, (i + 1) + ". " + sec.t),
+                h("div", { className: "mc-ethos-sb" }, sec.b));
+            }),
+            h("p", { className: "mc-ethos-foot" },
+              "The full text lives in ETHOS.md next to the source \u2014 every film "
+              + "quotation in it verified against the published screenplay.")))) : null);
   }
 
   window.__HERMES_PLUGINS__.register("hermes-discovery-one", MissionControl);

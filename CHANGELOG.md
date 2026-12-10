@@ -4,6 +4,14 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow SemVer.
 
+## [0.5.0] - 2026-12-10
+
+### Added
+- **ETHOS button in the titlebar**: opens an accessible modal (aria-modal,
+  ESC-to-close, backdrop-click close) presenting the seven operating
+  principles condensed from ETHOS.md; footer points to the verified full
+  text in the repo. Harness phase E asserts open/content/close paths.
+
 ## [0.4.0] - 2026-12-10
 
 ### Added

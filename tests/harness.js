@@ -284,6 +284,32 @@ function report(label) {
   await clickEl([...document.querySelectorAll(".mc-seg button")].find(b => b.textContent.trim() === "full history"));
   if (/\u0394/.test(document.querySelector(".mc-statstop").textContent))
     problems.push("session: scope change counted as new messages");
+
+  // ── Phase E: ETHOS modal ──
+  const ethosBtn = [...document.querySelectorAll(".mc-titlebar button")]
+    .find(b => /Ethos/.test(b.textContent));
+  if (!ethosBtn) problems.push("ETHOS button missing from titlebar");
+  else {
+    await clickEl(ethosBtn);
+    const modal = document.querySelector(".mc-ethos-modal");
+    if (!modal) problems.push("ETHOS modal did not open");
+    else {
+      const txt = modal.textContent;
+      ["Truth over comfort", "Read-only, always", "Numbers must reconcile",
+       "Quarantine", "No telemetry", "Small enough to audit", "Fail visibly"]
+        .forEach(s => { if (!txt.includes(s)) problems.push("ETHOS section missing: " + s); });
+      if (!/mode=ro/.test(txt)) problems.push("ETHOS body text incomplete");
+      if (modal.getAttribute("aria-modal") !== "true") problems.push("ETHOS dialog lacks aria-modal");
+      // close via X button
+      const closeBtn = [...modal.querySelectorAll("button")].find(b => /Close/.test(b.textContent));
+      await clickEl(closeBtn);
+      if (document.querySelector(".mc-ethos-modal")) problems.push("ETHOS modal did not close via X");
+      // reopen + backdrop click closes
+      await clickEl(ethosBtn);
+      await clickEl(document.querySelector(".mc-ethos-backdrop"));
+      if (document.querySelector(".mc-ethos-modal")) problems.push("ETHOS modal did not close via backdrop");
+    }
+  }
   console.log("--- PROBLEMS (" + problems.length + ") ---");
   for (const p of problems) console.log(p.slice(0, 400));
   process.exit(problems.some(p => p.startsWith("IIFE") || p.startsWith("window.error") || /Objects are not valid|Cannot read|is not a function|Invalid hook/i.test(p)) ? 2 : 0);
