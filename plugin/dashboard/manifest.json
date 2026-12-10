@@ -3,7 +3,7 @@
   "label": "Discovery One",
   "description": "Hierarchical drill-down into profile sessions: fleet -> profile -> session -> timeline. Read-only state.db access, honest window semantics and counters.",
   "icon": "Activity",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "tab": {
     "path": "/hermes-discovery-one",
     "position": "end"

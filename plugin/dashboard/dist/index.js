@@ -52,13 +52,29 @@
     if (n >= 1e3) return (n / 1e3).toFixed(0) + "k";
     return String(n);
   }
+  // ── changed-since-last-poll memory ───────────────────────────────────
+  // Dedup semantics borrowed from fleet-watchdog practice: a poll reports
+  // only what MOVED since the previous poll — new, cleared, or changed.
+  // Identical consecutive polls mark nothing. Module-scoped so marks
+  // survive re-renders and view switches within one dashboard session.
+  var DELTA_MEM = {};
+  function deltaMem(key, val) {
+    DELTA_MEM[key] = val;
+    var ks = Object.keys(DELTA_MEM);
+    while (ks.length > 64) { delete DELTA_MEM[ks[0]]; ks = Object.keys(DELTA_MEM); }
+  }
+  var FETCH_SEQ = 0;
   function useAsync(url) {
-    var st = useState({ data: null, err: null, loading: true }), s = st[0], setS = st[1];
+    var st = useState({ data: null, err: null, loading: true, seq: 0 }), s = st[0], setS = st[1];
     useEffect(function () {
       var alive = true;
-      setS({ data: null, err: null, loading: true });
-      fetchJSON(url).then(function (d) { if (alive) setS({ data: d, err: null, loading: false }); })
-        .catch(function (e) { if (alive) setS({ data: null, err: String(e.message || e), loading: false }); });
+      setS({ data: null, err: null, loading: true, seq: s.seq });
+      fetchJSON(url).then(function (d) {
+        if (alive) setS({ data: d, err: null, loading: false, seq: ++FETCH_SEQ });
+      })
+        .catch(function (e) {
+          if (alive) setS({ data: null, err: String(e.message || e), loading: false, seq: s.seq });
+        });
       return function () { alive = false; };
     }, [url]);
     return s;
@@ -102,14 +118,49 @@
   // ── L0 fleet ──────────────────────────────────────────────────────────
   function FleetView(props) {
     var s = useAsync(BASE + "/overview?_r=" + props.nonce);
+    var dl = useState(null), deltas = dl[0], setDeltas = dl[1];
+    // Diff each completed poll against the previous one. Guarded by a
+    // poll counter (nonce), never by object identity: the same poll can
+    // only ever be counted once, and identical polls mark nothing.
+    useEffect(function () {
+      if (s.loading || !s.data || !s.data.profiles) return;
+      var rec = DELTA_MEM.fleet;
+      if (rec && rec.seen === s.seq) return;
+      var next = {}, changed = {};
+      s.data.profiles.forEach(function (p) {
+        var gw = p.gateway || {};
+        next[p.name] = JSON.stringify([gw.state, gw.mode,
+          (gw.channels || []).map(function (c) { return c.name + ":" + c.state; }),
+          p.counts && p.counts.open, p.counts && p.counts.sessions]);
+      });
+      var nChanged = 0;
+      if (rec) {
+        Object.keys(next).forEach(function (k) {
+          if (rec.fps[k] === undefined || rec.fps[k] !== next[k]) { changed[k] = true; nChanged++; }
+        });
+        Object.keys(rec.fps).forEach(function (k) {
+          if (next[k] === undefined) { changed[k] = true; nChanged++; }
+        });
+      }
+      deltaMem("fleet", { seen: s.seq, fps: next });
+      setDeltas(nChanged ? { names: changed, n: nChanged } : null);
+    }, [s.seq, s.loading, s.data]);
     return h("div", null,
-      h("div", { className: "mc-toolbar" }, RefreshBtn({ onClick: props.onRefresh })),
+      h("div", { className: "mc-toolbar" },
+        RefreshBtn({ onClick: props.onRefresh }),
+        deltas ? h("span", { className: "mc-chip attn", key: "delta",
+          title: "profiles whose gateway state, channels or counts moved "
+               + "since the previous poll" },
+          "\u0394 " + deltas.n + " changed since last poll") : null),
       s.loading ? h(Loader) : s.err ? h(ErrBox, { err: s.err }) :
       h("div", { className: "mc-grid" }, s.data.profiles.map(function (p) {
         var gw = p.gateway || {};
         var dot = !p.has_db ? "unknown" : (gw.state === "running" ? "ok" : "off");
         var chans = gw.channels || [];
-        return h("div", { key: p.name, className: "mc-card",
+        var isDelta = deltas && deltas.names[p.name];
+        return h("div", { key: p.name,
+          className: "mc-card" + (isDelta ? " mc-delta" : ""),
+          title: isDelta ? "changed since the previous poll" : "",
           onClick: function () { props.onOpen(p.name); } },
           h("div", { className: "mc-row" },
             h("span", { className: "mc-pname" }, p.name),
@@ -159,18 +210,52 @@
       var t = setTimeout(function () { props.onParams({ u: localQ }); }, 300);
       return function () { clearTimeout(t); };
     }, [localQ]);
+    // Row-level delta, guarded by poll counter + parameter signature:
+    // filter/window changes silently re-baseline (they are not movement);
+    // each completed poll is evaluated exactly once.
+    var dl = useState(null), deltas = dl[0], setDeltas = dl[1];
+    useEffect(function () {
+      if (s.loading || !s.data || !s.data.sessions) return;
+      var sigKey = "profile:" + props.profile;
+      var sig = p.w + "|" + p.u;
+      var rec = DELTA_MEM[sigKey];
+      if (rec && rec.seen === s.seq && rec.sig === sig) return;
+      var cur = {};
+      s.data.sessions.forEach(function (sm) {
+        cur[sm.id] = JSON.stringify([sm.state, sm.msgs,
+          sm.last > 0 ? Math.floor(sm.last / 60) : 0]);
+      });
+      var marks = {}, n = 0;
+      if (rec && rec.sig === sig) {
+        Object.keys(cur).forEach(function (id) {
+          if (rec.fps[id] === undefined || rec.fps[id] !== cur[id]) { marks[id] = true; n++; }
+        });
+        Object.keys(rec.fps).forEach(function (id) {
+          if (cur[id] === undefined) { marks[id] = true; n++; }
+        });
+      }
+      deltaMem(sigKey, { seen: s.seq, sig: sig, fps: cur });
+      setDeltas(n ? { marks: marks, n: n } : null);
+    }, [s.seq, p.w, p.u, s.loading, s.data]);
 
     return h("div", null,
       h("div", { className: "mc-toolbar" },
         Seg(WINDOWS, p.w, function (v) { props.onParams({ w: v }); }),
         h("input", { className: "mc-search", placeholder: "filter: peer, title, user\u2026",
           value: localQ, onChange: function (e) { setLocalQ(e.target.value); } }),
-        RefreshBtn({ onClick: props.onRefresh })),
+        RefreshBtn({ onClick: props.onRefresh }),
+        deltas ? h("span", { className: "mc-chip attn", key: "delta",
+          title: "sessions whose state, message count or recency moved since "
+               + "the previous poll (filter/window changes are not movement)" },
+          "\u0394 " + deltas.n + " changed since last poll") : null),
       s.loading ? h(Loader) : s.err ? h(ErrBox, { err: s.err }) :
         (!s.data.sessions.length
           ? h("div", { className: "mc-empty" }, "No sessions in this window/filter.")
           : h("div", null, s.data.sessions.map(function (sm) {
-              return h("div", { key: sm.id, className: "mc-sessrow",
+              var isDelta = deltas && deltas.marks[sm.id];
+              return h("div", { key: sm.id,
+                className: "mc-sessrow" + (isDelta ? " mc-delta" : ""),
+                title: isDelta ? "changed since the previous poll" : "",
                 onClick: function () { props.onOpen(sm, s.data.sessions); } },
                 h("div", null,
                   h("div", { className: "mc-stitle" },
@@ -206,6 +291,27 @@
       if (nxt) props.onOpen(nxt);
     };
     var msgs = (s.data && s.data.messages) || [];
+    // New-message delta, guarded by poll counter + parameter signature:
+    // only unseen message ids count; scope/window changes re-baseline
+    // silently (a filter change is not movement).
+    var dl = useState(null), deltas = dl[0], setDeltas = dl[1];
+    useEffect(function () {
+      if (s.loading || !s.data || !s.data.messages) return;
+      var sigKey = "session:" + props.session.id;
+      var sig = p.w + "|" + p.scope;
+      var rec = DELTA_MEM[sigKey];
+      if (rec && rec.seen === s.seq && rec.sig === sig) return;
+      var seen = {};
+      msgs.forEach(function (m) { seen[m.id] = true; });
+      var fresh = {}, n = 0;
+      if (rec && rec.sig === sig) {
+        msgs.forEach(function (m) {
+          if (!rec.ids[m.id]) { fresh[m.id] = true; n++; }
+        });
+      }
+      deltaMem(sigKey, { seen: s.seq, sig: sig, ids: seen });
+      setDeltas(n ? { fresh: fresh, n: n } : null);
+    }, [s.seq, p.w, p.scope, s.loading, s.data]);
     var rolesPresent = [];
     msgs.forEach(function (m) { if (rolesPresent.indexOf(m.role) < 0) rolesPresent.push(m.role); });
 
@@ -231,6 +337,10 @@
         RefreshBtn({ onClick: props.onRefresh })),
       s.loading ? h(Loader) : s.err ? h(ErrBox, { err: s.err }) : h("div", null,
         h("div", { className: "mc-statstop" },
+          deltas ? h("span", { className: "mc-chip attn", key: "delta",
+            title: "messages that arrived since the previous poll of this "
+                 + "view (scope/window changes re-baseline silently)" },
+            "\u0394 " + deltas.n + " new") : null,
           s.data.counters.shown + " messages shown",
           (function () {
             var hid = msgs.filter(function (m) { return hiddenRoles[m.role]; }).length;
@@ -269,7 +379,9 @@
             title: m.token_estimated
               ? "Estimated from ~4 chars/token (engine did not record per-message tokens)"
               : "Engine-recorded token count"});
-          return h("div", { key: m.id, className: "mc-trow" },
+          return h("div", { key: m.id,
+            className: "mc-trow" + (deltas && deltas.fresh[m.id] ? " mc-delta" : ""),
+            title: deltas && deltas.fresh[m.id] ? "arrived since the previous poll" : "" },
             h("span", { className: "mc-tt" }, hhmmss(m.ts)),
             h("span", { className: "mc-role " + m.role }, roleLbl),
             h("div", null,

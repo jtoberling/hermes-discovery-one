@@ -221,6 +221,60 @@ function report(label) {
   await React.act(async () => { btns.find(b => b.textContent.trim() === "window only").dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true })); });
   await React.act(async () => { await new Promise(r => setTimeout(r, 30)); });
   report("session/scope=window");
+
+  // ── Phase D: changed-since-last-poll semantics (dedup, not decoration) ──
+  const clickEl = async (el, ms = 45) => {
+    if (!el) { problems.push("click target missing"); return; }
+    await React.act(async () => { el.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true })); });
+    await React.act(async () => { await new Promise(r => setTimeout(r, ms)); });
+  };
+  const findBtn = (txt, sel = "button") =>
+    [...document.querySelectorAll(sel)].find(b => b.textContent.trim().includes(txt));
+  const deltaChip = () => [...document.querySelectorAll(".mc-chip.attn")]
+    .find(c => /\u0394/.test(c.textContent));
+
+  // D1 fleet: baseline load marks nothing; mutation marks exactly the mover;
+  // identical next poll marks nothing (dedup semantics)
+  await clickEl(findBtn("Fleet", ".mc-crumb"));
+  if (document.querySelector(".mc-card.mc-delta")) problems.push("fleet: baseline load marks cards");
+  if (deltaChip()) problems.push("fleet: Δ chip on baseline load");
+  FIXTURES.overview.profiles[0].counts.open = 99;
+  await clickEl(findBtn("Refresh"));
+  if (!deltaChip() || !/\u0394 1/.test(deltaChip().textContent))
+    problems.push("fleet: Δ chip missing/wrong after mutation: " + (deltaChip() ? deltaChip().textContent : "NONE"));
+  const dCard = document.querySelector(".mc-card.mc-delta");
+  if (!dCard || !/default/.test(dCard.textContent)) problems.push("fleet: mutated card not marked");
+  await clickEl(findBtn("Refresh"));
+  if (document.querySelector(".mc-delta") || deltaChip())
+    problems.push("fleet: identical poll still marks (no dedup)");
+
+  // D2 profile: row-level marking; window/filter change re-baselines silently
+  await clickEl(document.querySelector(".mc-card"));
+  if (document.querySelector(".mc-sessrow.mc-delta")) problems.push("profile: baseline load marks rows");
+  FIXTURES.sessions.sessions[0].msgs = 66;
+  await clickEl(findBtn("Refresh"));
+  const prow = document.querySelector(".mc-sessrow.mc-delta");
+  if (!prow) problems.push("profile: mutated session row not marked");
+  if (!deltaChip() || !/\u0394 1/.test(deltaChip().textContent)) problems.push("profile: Δ chip wrong");
+  await clickEl([...document.querySelectorAll(".mc-toolbar .mc-seg button")].find(b => b.textContent.trim() === "5m"));
+  if (document.querySelector(".mc-sessrow.mc-delta") || deltaChip())
+    problems.push("profile: filter/window change counted as movement");
+
+  // D3 session: unseen message ids count as new; scope change re-baselines
+  await clickEl(document.querySelector(".mc-sessrow"));
+  if (/\u0394/.test(document.querySelector(".mc-statstop").textContent))
+    problems.push("session: Δ chip on baseline load");
+  FIXTURES.messages.messages.push({ id: 4, ts: Date.now() / 1000 - 10, role: "user",
+    content: "NEWMSG_D42", tool_args: [], tool_name: null, token_count: 5,
+    token_estimated: false, gap_ms: 1000, sender: "Eve" });
+  await clickEl(findBtn("Refresh"));
+  const statTxt = document.querySelector(".mc-statstop").textContent;
+  if (!/\u0394 1 new/.test(statTxt)) problems.push("session: new-msg Δ chip missing: " + statTxt.slice(0, 90));
+  const nRow = [...document.querySelectorAll(".mc-trow")].find(r => /NEWMSG_D42/.test(r.textContent));
+  if (!nRow || !nRow.classList.contains("mc-delta")) problems.push("session: new message row not marked");
+  await clickEl([...document.querySelectorAll(".mc-seg button")].find(b => b.textContent.trim() === "full history"));
+  if (/\u0394/.test(document.querySelector(".mc-statstop").textContent))
+    problems.push("session: scope change counted as new messages");
   console.log("--- PROBLEMS (" + problems.length + ") ---");
   for (const p of problems) console.log(p.slice(0, 400));
   process.exit(problems.some(p => p.startsWith("IIFE") || p.startsWith("window.error") || /Objects are not valid|Cannot read|is not a function|Invalid hook/i.test(p)) ? 2 : 0);

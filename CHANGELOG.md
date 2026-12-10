@@ -4,6 +4,20 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow SemVer.
 
+## [0.4.0] - 2026-12-10
+
+### Added
+- **Changed-since-last-poll highlighting**: each view diffs consecutive
+  polls and marks only what moved — fleet cards whose gateway state,
+  channels or counts changed (`Δ N changed since last poll` chip), session
+  rows whose state/message-count/recency moved, timeline rows carrying
+  unseen message ids (`Δ N new`). Filter/window/scope changes silently
+  re-baseline: a filter change is never reported as movement. Identical
+  consecutive polls mark nothing (dedup semantics, watchdog-style).
+- **Narrow-viewport layout** (≤480px): single-column grid, wrapping
+  titlebar/live cluster, stacked timeline rows, full-width search —
+  phone-first pass borrowed from fleet-control practices.
+
 ## [0.3.0] - 2026-12-10
 
 ### Changed
