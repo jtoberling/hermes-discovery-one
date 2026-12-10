@@ -1,5 +1,5 @@
 name: hermes-discovery-one
-version: 0.6.1
+version: 0.6.2
 description: Read-only fleet observatory - profiles, sessions and timelines with honest numbers (dashboard-only, zero writes)
 author: jtoberling
 license: MIT

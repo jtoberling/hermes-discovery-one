@@ -67,7 +67,7 @@
 .mc-tt{font-family:var(--font-mono,monospace);font-size:.79em;opacity:.5;padding-top:2px;white-space:nowrap}
 .mc-role{font-size:.75em;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding-top:3px;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mc-role.user{color:var(--color-warning,#ffd479)}
+.mc-role.user{color:var(--mc-user,var(--color-warning,#ffd479))}
 .mc-role.assistant{color:var(--color-primary)}
 .mc-role.tool{opacity:.65}
 .mc-role.system{color:var(--color-warning,#ffb454)}
@@ -103,9 +103,20 @@
 .mc-tabsbar{margin-bottom:10px}
 .mc-chart{width:100%;height:auto;max-height:220px;background:var(--color-card,#161a22);
   border:1px solid var(--color-border,#2a2f3a);border-radius:10px;display:block}
-.mc-bar{fill:color-mix(in srgb,var(--color-primary,#7aa2f7) 55%,transparent)}
-.mc-bar-tool{fill:color-mix(in srgb,var(--color-warning,#ffd479) 60%,transparent)}
-.mc-tokline{stroke:color-mix(in srgb,var(--color-success,#4ade80) 70%,transparent);stroke-width:1.5}
+/* ── 0.6.2: data-viz palette ────────────────────────────────────────────
+   The host theme maps --color-primary to CREAM (#ffe6cb — it is the text
+   color, not an accent) and --color-warning to GOLD (#ffbd38). Borrowing
+   those tokens painted every bar gold. Plugin-scoped fixed palette,
+   chosen for the dark-teal host background; host semantic tokens are used
+   only where their meaning is real (--color-success green, destructive). */
+.mc-root{
+  --mc-blue:#7fb1ee;     /* messages, interactive accents */
+  --mc-terra:#e2825a;    /* tool-call overlay in charts */
+  --mc-user:#e8c07d;     /* user role labels — soft, not screaming */
+}
+.mc-bar{fill:color-mix(in srgb,var(--mc-blue) 80%,transparent)}
+.mc-bar-tool{fill:color-mix(in srgb,var(--mc-terra) 85%,transparent)}
+.mc-tokline{stroke:var(--color-success,#4ade80);stroke-width:1.5;opacity:.85}
 .mc-barlbl{fill:var(--color-muted-foreground,#888);font-size:9px}
 .mc-note{font-size:.8em;opacity:.65;margin:4px 0 8px}
 .mc-tres{margin-top:2px}

@@ -4,6 +4,17 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow SemVer.
 
+## [0.6.2] - 2026-12-10
+
+### Fixed
+- **Gold-chart bug**: the host theme maps `--color-primary` to cream
+  (`#ffe6cb`, a *text* token, not an accent) and `--color-warning` to gold
+  (`#ffbd38`). Chart bars borrowed both tokens, so every bar rendered gold.
+  Data-viz now uses a plugin-scoped fixed palette (`--mc-blue` messages /
+  `--mc-terra` tool overlay / green token line via the semantic success
+  token); user-role labels moved to a soft sand tone. Host semantic tokens
+  are only consumed where their meaning is real (success/destructive).
+
 ## [0.6.1] - 2026-12-10
 
 ### Fixed
