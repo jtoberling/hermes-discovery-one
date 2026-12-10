@@ -23,7 +23,7 @@ from fastapi import APIRouter, HTTPException, Query
 router = APIRouter()
 
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
-VERSION = "0.6.2"
+VERSION = "0.7.0"
 
 
 def _hermes_home() -> Path:
@@ -456,6 +456,53 @@ async def timeseries(name: str,
                     "engine did not record per-message tokens in window",
             "totals": {"n": tot_n, "tn": tot_t, "tok": tot_tok},
             "buckets": out}
+
+
+@router.get("/fleet/spark")
+async def fleet_spark(minutes: int = Query(1440, ge=5, le=10080),
+                      points: int = Query(24, ge=6, le=96)):
+    """Compact per-profile activity series for the fleet main screen.
+
+    ONE grouped SELECT per profile state.db (same epoch-aligned bucketing
+    and the same honesty rules as /timeseries: exact counts, char estimates
+    flagged when the engine recorded no token_count). Profiles without a
+    database answer null — the UI renders an explicit empty placeholder."""
+    now = time.time()
+    start = now - minutes * 60
+    bs = max(5, int(minutes * 60 / points))
+    out = {}
+    for name, d, _default in _profile_dirs():
+        if not (d / "state.db").is_file():
+            out[name] = None
+            continue
+        con = _conn(d)
+        try:
+            rows = con.execute(
+                "SELECT (CAST(timestamp AS INTEGER) / ?) * ? AS b,"
+                " COUNT(*),"
+                " COALESCE(SUM(token_count), 0),"
+                " COALESCE(SUM(LENGTH(COALESCE(content, ''))), 0)"
+                " FROM messages WHERE timestamp >= ? AND timestamp <= ?"
+                " GROUP BY b ORDER BY b",
+                (bs, bs, start, now)).fetchall()
+        finally:
+            con.close()
+        engine_pop = any(r[2] for r in rows)
+        idx = {int(r[0]): r for r in rows}
+        first = (int(start) // bs) * bs
+        n_b = int((now - first) // bs) + 1
+        buckets = []
+        for i in range(n_b):
+            b = first + i * bs
+            r = idx.get(b)
+            n = r[1] if r else 0
+            raw = r[2] if r else 0
+            chars = r[3] if r else 0
+            tok = raw if engine_pop else (chars // 4 if chars else 0)
+            buckets.append({"t": b, "n": n, "tok": tok})
+        out[name] = {"bucket_s": bs, "engine_populated": engine_pop,
+                     "buckets": buckets}
+    return {"minutes": minutes, "bucket_s": bs, "profiles": out}
 
 
 @router.get("/sessions/{sid}/messages")

@@ -14,6 +14,7 @@
                    ["Messages", "msgs"], ["Tokens", "tok"]];
   var TS_RANGES = [["5m", 5], ["1h", 60], ["6h", 360], ["24h", 1440],
                    ["7d", 10080], ["30d", 43200]];
+  var SPARK_RANGES = [["24 h", 1440], ["7 d", 10080]];
   var LS_KEY = "hermes…ings";
 
   function loadPrefs() {
@@ -52,6 +53,7 @@
   }
   function tok(n) {
     n = n || 0;
+    if (n >= 1e9) return (n / 1e9).toFixed(1) + "B";
     if (n >= 1e6) return (n / 1e6).toFixed(1) + "M";
     if (n >= 1e3) return (n / 1e3).toFixed(0) + "k";
     return String(n);
@@ -140,6 +142,10 @@
   // ── L0 fleet ──────────────────────────────────────────────────────────
   function FleetView(props) {
     var s = useAsync(BASE + "/overview?_r=" + props.nonce);
+    // 0.7.0: the main screen answers "how is this agent doing?" with an
+    // activity graph per card — not two unexplained cumulative sums.
+    var spr0 = useState(loadPrefs().sparkRange || 1440), sparkMin = spr0[0], setSparkMin = spr0[1];
+    var spark = useAsync(BASE + "/fleet/spark?minutes=" + sparkMin + "&_r=" + props.nonce);
     var dl = useState(null), deltas = dl[0], setDeltas = dl[1];
     // Agent ordering: discovery order by default; user choice + direction
     // persisted in prefs (a stable preference, unlike transient filters).
@@ -204,6 +210,11 @@
           title: sortDir === "desc" ? "descending — click for ascending"
                                     : "ascending — click for descending" },
           sortDir === "desc" ? "\u2193 desc" : "\u2191 asc"),
+        h("span", { className: "mc-toggle-lbl" }, "Graph:"),
+        Seg(SPARK_RANGES, sparkMin, function (v) {
+          setSparkMin(v);
+          savePrefs(Object.assign(loadPrefs(), { sparkRange: v }));
+        }),
         deltas ? h("span", { className: "mc-chip attn", key: "delta",
           title: "profiles whose gateway state, channels or counts moved "
                + "since the previous poll" },
@@ -230,8 +241,9 @@
                    + "(those are excluded from the listing)" },
               h("div", { className: "mc-num" }, String(p.counts.sessions)),
               h("div", { className: "mc-lbl" }, "sessions (incl. arch.)")),
-            Tile(String(p.counts.open != null ? p.counts.open : "?"), "open"),
-            Tile(tok(p.counts.in_tok) + "/" + tok(p.counts.out_tok), "tokens in/out")),
+            Tile(String(p.counts.open != null ? p.counts.open : "?"), "open")),
+          SparkRow({ minutes: sparkMin, loading: spark.loading, err: spark.err,
+            data: spark.data && spark.data.profiles ? spark.data.profiles[p.name] : null }),
           h("div", { className: "mc-chips" },
             chans.map(function (c) {
               var kind = c.attention ? "attn" : (c.state === "connected" ? "ok"
@@ -251,6 +263,52 @@
   function Tile(num, lbl, title) {
     return h("div", { className: "mc-tile", title: title || "" },
       h("div", { className: "mc-num" }, num), h("div", { className: "mc-lbl" }, lbl));
+  }
+
+  // ── L1a fleet sparkline (0.7.0): the main screen used to answer "how is
+  // this agent doing?" with two raw cumulative sums and no explanation.
+  // Now every card carries an honest activity graph for a chosen window.
+  // Bars = exact message counts; hover carries bucket time + token figure
+  // (char-estimated and marked ≈ when the engine recorded none). Absence
+  // of activity is data: quiet windows say so instead of drawing nothing. ──
+  function SparkRow(pr) {
+    var cap = pr.minutes >= 10080 ? "7 d" : "24 h";
+    if (pr.loading)
+      return h("div", { className: "mc-sparkrow" },
+        h("div", { className: "mc-spark-cap" }, cap + " activity \u00b7 \u2026"));
+    if (pr.err)
+      return h("div", { className: "mc-sparkrow" },
+        h("div", { className: "mc-spark-empty" }, "graph unavailable: " + pr.err));
+    var d = pr.data;
+    if (d == null)
+      return h("div", { className: "mc-sparkrow" },
+        h("div", { className: "mc-spark-cap" }, cap + " activity"),
+        h("div", { className: "mc-spark-empty" }, "no state.db \u2014 nothing to plot"));
+    var bs = d.buckets || [];
+    var anyN = false;
+    bs.forEach(function (b) { if (b.n > 0) anyN = true; });
+    if (!anyN)
+      return h("div", { className: "mc-sparkrow" },
+        h("div", { className: "mc-spark-cap" }, cap + " activity"),
+        h("div", { className: "mc-spark quiet" }, "quiet \u2014 0 messages in window"));
+    var maxN = 1;
+    bs.forEach(function (b) { if (b.n > maxN) maxN = b.n; });
+    var W = 260, H = 30, bw = W / bs.length;
+    var est = !d.engine_populated;
+    var rects = bs.map(function (b, i) {
+      var hh = Math.max(b.n ? 2 : 0, Math.round((b.n / maxN) * (H - 4)));
+      return h("rect", { key: i, x: (i * bw + 0.4).toFixed(1), y: H - 2 - hh,
+        width: Math.max(1, bw - 0.8).toFixed(1), height: hh,
+        className: "mc-sparkbar" },
+        h("title", null, hhmmss(b.t) + " \u00b7 " + b.n + " msgs \u00b7 "
+          + (est ? "\u2248" : "") + b.tok + " tok"));
+    });
+    return h("div", { className: "mc-sparkrow" },
+      h("div", { className: "mc-spark-cap" },
+        cap + " activity" + (est ? " \u00b7 \u2248 char-est tokens" : "")),
+      h("svg", { viewBox: "0 0 " + W + " " + H, className: "mc-spark",
+        role: "img", "aria-label": cap + " message activity per bucket",
+        preserveAspectRatio: "none" }, rects));
   }
 
   // ── L1b agent metrics (time-series graph) ─────────────────────────────

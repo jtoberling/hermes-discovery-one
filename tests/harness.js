@@ -79,9 +79,27 @@ const FIXTURES = {
       { id: 3, ts: Date.now()/1000 - 298, role: "tool", content: "x".repeat(500), tool_args: [], tool_name: "terminal", token_count: 512, token_estimated: true, gap_ms: 6850000,
         tool_result: { kind: "json", text: "total 42\ndrwxr-xr-x  6 j j 4096 Dec 10 09:00 .\n-rw-r--r--  1 j j  512 Dec 10 09:14 harness.js\n-rw-r--r--  1 j j  1024 Dec 10 08:59 plugin_api.py\ndrwxr-xr-x  3 j j 4096 Dec  9 22:10 dist", trunc: false,
           fields: { exit_code: 0, files_modified: 2 } } }],
-    counters: { shown: 3, meta_hidden: 1 }}};
+    counters: { shown: 3, meta_hidden: 1 }},
+  fleetSpark: { minutes: 1440, bucket_s: 3600, profiles: {
+    "default": { bucket_s: 3600, engine_populated: false,
+      buckets: (function () {
+        var now = Math.floor(Date.now() / 1000), out = [];
+        for (var i = 23; i >= 0; i--) {
+          var t = now - i * 3600;
+          out.push({ t: t, n: i % 4 === 0 ? 0 : (i % 6) * 11 + 2, tok: (i % 9) * 4000 });
+        }
+        return out;
+      })() },
+    "aaa-cassandra": { bucket_s: 3600, engine_populated: true,
+      buckets: (function () {
+        var now = Math.floor(Date.now() / 1000), out = [];
+        for (var i = 23; i >= 0; i--) out.push({ t: now - i * 3600, n: 0, tok: 0 });
+        return out;
+      })() } } } };
 
+let LAST_SPARK_URL = "";
 function fetchJSON(url) {
+  if (url.includes("/fleet/spark")) { LAST_SPARK_URL = url; return Promise.resolve(FIXTURES.fleetSpark); }
   if (url.includes("/overview")) return Promise.resolve(FIXTURES.overview);
   if (url.includes("/timeseries")) return Promise.resolve(FIXTURES.timeseries);
   if (url.includes("/sessions?")) return Promise.resolve(FIXTURES.sessions);
@@ -408,6 +426,63 @@ function report(label) {
     if (!/full \u2713/.test(again.textContent)) problems.push("F4: toggle did not engage: " + again.textContent);
     await clickEl(again);
   }
+
+  // ── Phase G: 0.7.0 — fleet-card activity graphs replace the token-pair mystery ──
+  await clickEl(findBtn("Fleet", ".mc-crumb"));
+  const cardOf = (nm) => [...document.querySelectorAll(".mc-card")]
+    .find(c => { const n = c.querySelector(".mc-pname"); return n && n.textContent.trim() === nm; });
+  const defCard = cardOf("default");
+  if (!defCard) problems.push("G: default card missing");
+  else {
+    if (/tokens in\/out/.test(defCard.textContent)) problems.push("G: old token-pair tile still rendered");
+    const sr = defCard.querySelector(".mc-sparkrow");
+    if (!sr) problems.push("G: sparkrow missing on card");
+    else {
+      const svg = sr.querySelector("svg.mc-spark");
+      if (!svg) problems.push("G: spark svg missing");
+      else {
+        const bars = svg.querySelectorAll("rect.mc-sparkbar").length;
+        const nb = FIXTURES.fleetSpark.profiles.default.buckets.length;
+        if (bars !== nb) problems.push("G: bars " + bars + " != buckets " + nb);
+        const tt = svg.querySelector("rect.mc-sparkbar title");
+        if (!tt || !/msgs/.test(tt.textContent) || !/tok/.test(tt.textContent))
+          problems.push("G: bar tooltip incomplete: " + (tt ? tt.textContent : "NONE"));
+        const cap = sr.querySelector(".mc-spark-cap").textContent;
+        if (!/24 h activity/.test(cap) || !/\u2248 char-est tokens/.test(cap))
+          problems.push("G: caption wrong (want \u2248est marker): " + cap);
+      }
+    }
+  }
+  // quiet profile: all-zero buckets -> explicit quiet line (absence is data)
+  const casCard = cardOf("aaa-cassandra");
+  if (!casCard || !casCard.querySelector(".mc-spark.quiet"))
+    problems.push("G: quiet-state missing on zero-activity card");
+  // graph range switch refetches 7d + persists the preference
+  await clickEl([...document.querySelectorAll(".mc-toolbar .mc-seg button")]
+    .find(b => b.textContent.trim() === "7 d"));
+  // settle inside act() before reading prefs (jsdom storage reads must not
+  // race pending effect flushes — a bare sync read right after a click can
+  // observe a pre-write snapshot)
+  let lsRaw = "";
+  for (let i = 0; i < 3 && !lsRaw.includes('"sparkRange":10080'); i++) {
+    await React.act(async () => { await new Promise(r => setTimeout(r, 20)); });
+    lsRaw = window.localStorage.getItem("hermes…ings") || "";
+  }
+  if (!/minutes=10080/.test(LAST_SPARK_URL)) problems.push("G: 7d switch did not refetch: " + LAST_SPARK_URL);
+  if (!lsRaw.includes('"sparkRange":10080'))
+    problems.push("G: sparkRange pref not persisted | LS=" + lsRaw.slice(0, 200));
+  const cap7 = (cardOf("default") || { querySelector: () => null }).querySelector && cardOf("default").querySelector(".mc-spark-cap");
+  if (cap7 && !/7 d activity/.test(cap7.textContent)) problems.push("G: caption not 7d after switch: " + cap7.textContent);
+  // no-db profile -> explicit placeholder, never a silent blank
+  const savedDefault = FIXTURES.fleetSpark.profiles.default;
+  FIXTURES.fleetSpark.profiles.default = null;
+  await clickEl(findBtn("Refresh"));
+  if (!/no state\.db/.test((cardOf("default") || { textContent: "" }).textContent))
+    problems.push("G: no-db placeholder missing");
+  FIXTURES.fleetSpark.profiles.default = savedDefault;
+  await clickEl(findBtn("Refresh"));
+  if (!cardOf("default") || !cardOf("default").querySelector("svg.mc-spark"))
+    problems.push("G: spark not restored after fixture revert");
 
   console.log("--- PROBLEMS (" + problems.length + ") ---");
   for (const p of problems) console.log(p.slice(0, 400));

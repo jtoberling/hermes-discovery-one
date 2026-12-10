@@ -4,6 +4,31 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow SemVer.
 
+## [0.7.0] - 2026-12-10
+
+### Changed
+- **Fleet main screen: activity graphs replace the mystery tile.** Every
+  agent card used to end with a raw `tokens in/out` pair — two cumulative
+  lifetime sums (e.g. `1.2B/10.7M`) with no window, no explanation, and no
+  way to tell a busy agent from a dead one. Removed. Each card now carries
+  an honest per-bucket activity graph (`GET /fleet/spark`: ONE grouped
+  SELECT per profile state.db, epoch-aligned buckets, exact message counts;
+  token figures char-estimated and marked \u2248 when the engine recorded
+  none). A `Graph: 24 h | 7 d` range control sits in the toolbar and
+  persists like the other display prefs.
+- Empty states are explicit, never silent blanks: profiles whose store has
+  no `state.db` say so; windows with zero messages render
+  \"quiet \u2014 0 messages in window\" (absence of activity is data).
+- `tok()` gained a billions tier (`1.2B`) for the remaining session-level
+  cumulative figures.
+
+### Notes
+- index.js grows past the \u2248800-line audit budget (~870). The host loads
+  exactly ONE entry script per plugin (manifest `entry` is a single path;
+  no build step allowed by ETHOS \u00a76), so splitting is not available
+  without inventing a bundler. Kept single-file with section banners;
+  revisit if the host ever supports multi-entry.
+
 ## [0.6.2] - 2026-12-10
 
 ### Fixed
