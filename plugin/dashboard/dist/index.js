@@ -254,6 +254,13 @@
   }
 
   // ── L1b agent metrics (time-series graph) ─────────────────────────────
+  function bucketSizeLbl(s) {
+    if (s == null) return "\u2014";
+    if (s < 60) return s + " s";
+    if (s < 3600) return Math.round(s / 60) + " min";
+    var hh = s / 3600;
+    return (hh >= 10 ? Math.round(hh) : Math.round(hh * 10) / 10) + " h";
+  }
   function MetricChart(pr) {
     var d = pr.data;
     if (!d || !d.buckets || !d.buckets.length)
@@ -262,22 +269,37 @@
     var maxN = 1, maxT = 1;
     bs.forEach(function (b) { if (b.n > maxN) maxN = b.n; if (b.tok > maxT) maxT = b.tok; });
     var bw = (W - PAD * 2) / bs.length;
-    var bars = bs.map(function (b, i) {
+    // Range-aware ticks: HH:MM:SS under 30 min span, HH:MM up to two days,
+    // DD.MM. beyond — and repeats suppressed, so 6-second buckets don't
+    // print the same minute eight times in a row.
+    var spanS = bs[bs.length - 1].t - bs[0].t;
+    var p2 = function (n) { return ("0" + n).slice(-2); };
+    function tickFmt(t) {
+      var dt = new Date(t * 1000);
+      if (spanS <= 1800)
+        return p2(dt.getHours()) + ":" + p2(dt.getMinutes()) + ":" + p2(dt.getSeconds());
+      if (spanS <= 172800)
+        return p2(dt.getHours()) + ":" + p2(dt.getMinutes());
+      return p2(dt.getDate()) + "." + p2(dt.getMonth() + 1) + ".";
+    }
+    var step = Math.max(1, Math.ceil(bs.length / 8)), lastLbl = null;
+    var bars = [];
+    bs.forEach(function (b, i) {
       var x = PAD + i * bw;
       var hh = Math.max(b.n ? 2 : 0, Math.round((b.n / maxN) * (H - 24)));
       var ht = Math.max(b.tn ? 1 : 0, Math.round((b.tn / maxN) * (H - 24)));
-      var dt = new Date(b.t * 1000);
-      var lbl = ("0" + dt.getHours()).slice(-2) + ":" + ("0" + dt.getMinutes()).slice(-2);
-      return h("g", { key: i },
+      var lbl = tickFmt(b.t);
+      var showLbl = i % step === 0 && lbl !== lastLbl;
+      if (showLbl) lastLbl = lbl;
+      bars.push(h("g", { key: i },
         h("rect", { x: x + 0.5, y: H - 16 - hh, width: Math.max(1, bw - 1), height: hh,
           className: "mc-bar" },
-          h("title", null, lbl + " \u00b7 " + b.n + " msgs (" + b.tn + " tool) \u00b7 "
+          h("title", null, hhmmss(b.t) + " \u00b7 " + b.n + " msgs (" + b.tn + " tool) \u00b7 "
             + (d.engine_populated ? "" : "\u2248") + b.tok + " tok")),
         b.tn ? h("rect", { x: x + 0.5, y: H - 16 - ht, width: Math.max(1, bw - 1),
           height: ht, className: "mc-bar-tool" }) : null,
-        i % Math.ceil(bs.length / 8) === 0
-          ? h("text", { x: x + bw / 2, y: H - 4, className: "mc-barlbl",
-              textAnchor: "middle" }, lbl) : null);
+        showLbl ? h("text", { x: x + bw / 2, y: H - 4, className: "mc-barlbl",
+          textAnchor: "middle" }, lbl) : null));
     });
     // token sparkline under the bars, own scale
     var tp = bs.map(function (b, i) {
@@ -285,9 +307,11 @@
       var y = H - 20 - (b.tok / maxT) * 34;
       return x.toFixed(1) + "," + y.toFixed(1);
     }).join(" ");
+    // No preserveAspectRatio="none": it stretched bars AND tick text on
+    // wide containers. Default "meet" keeps the 640x150 geometry exact;
+    // the CSS height cap letterboxes instead of warping.
     return h("svg", { viewBox: "0 0 " + W + " " + H, className: "mc-chart",
-        preserveAspectRatio: "none", role: "img",
-        "aria-label": "activity chart" },
+        role: "img", "aria-label": "activity chart" },
       h("polyline", { points: tp, className: "mc-tokline", fill: "none" }),
       bars);
   }
@@ -312,8 +336,8 @@
             Tile((est ? "\u2248" : "") + tok(t.tok || 0), "tokens" + (est ? " (est.)" : ""),
               est ? "char estimate ~4 chars/token \u2014 engine recorded none in window"
                   : "engine-recorded token_count sums"),
-            Tile(String(d.bucket_s != null ? Math.round(d.bucket_s / 60) : "\u2014") + " min",
-              "bucket size", "each bar aggregates this many minutes")),
+            Tile(bucketSizeLbl(d.bucket_s), "bucket size",
+              "each bar aggregates this much wall-clock time")),
           d.note ? h("div", { className: "mc-note" }, d.note) : null,
           h(MetricChart, { data: d }));
       })());

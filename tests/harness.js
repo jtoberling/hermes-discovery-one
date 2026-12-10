@@ -361,7 +361,24 @@ function report(label) {
     const top = document.querySelector(".mc-statstop").textContent;
     if (!/1234/.test(top) || !/567/.test(top)) problems.push("F2: totals tiles wrong: " + top.slice(0, 120));
     if (!/\u224898k/.test(top)) problems.push("F2: estimated-token ≈ marker missing: " + top.slice(0, 160));
+    if (!/30 min/.test(top)) problems.push("F2: bucket-size tile wrong (want '30 min'): " + top.slice(0, 200));
     if (!document.querySelector(".mc-note")) problems.push("F2: estimation note missing");
+    // range-aware ticks: 24h-span fixture buckets -> HH:MM labels, no duplicates
+    const lbls = [...chart.querySelectorAll(".mc-barlbl")].map(t => t.textContent.trim());
+    if (!lbls.length) problems.push("F2: no tick labels rendered");
+    else {
+      if (!lbls.every(s => /^\d{2}:\d{2}$/.test(s)))
+        problems.push("F2: tick format wrong (want HH:MM): " + lbls.join(","));
+      const uniq = new Set(lbls);
+      if (uniq.size !== lbls.length)
+        problems.push("F2: duplicate tick labels: " + lbls.join(","));
+    }
+    // hover titles carry honest timestamps via hhmmss(): same-day = clock,
+    // cross-day = "MM-DD HH:MM" (fixture spans ~24h so both shapes occur)
+    const tts = [...chart.querySelectorAll("rect.mc-bar title")].map(t => t.textContent);
+    if (!tts.length) problems.push("F2: no bar tooltips");
+    else if (!tts.every(s => /^\d{2}:\d{2}(:\d{2})?/.test(s) || /^\d{2}-\d{2} \d{2}:\d{2}/.test(s)))
+      problems.push("F2: bar tooltip format unexpected: " + tts[0]);
   }
   // range switch refetches (fixture is static; assert no crash + Range seg present)
   await clickEl([...document.querySelectorAll(".mc-toolbar .mc-seg button")].find(b => b.textContent.trim() === "7d"));

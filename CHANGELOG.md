@@ -4,6 +4,23 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow SemVer.
 
+## [0.6.1] - 2026-12-10
+
+### Fixed
+- **Metrics chart time axis**: tick labels were hard-coded HH:MM at every
+  8th bucket — on a 30-day range they showed meaningless clock times and
+  repeated identically; sub-30-min ranges had no second resolution at all.
+  Ticks are now range-aware: HH:MM:SS under 30 min span, HH:MM up to two
+  days, DD.MM. beyond, with consecutive duplicates suppressed. Bar hover
+  tooltips always carry the full timestamp via the shared hhmmss() helper
+  (same-day clock, cross-day date+clock) instead of the abbreviated tick.
+- **SVG stretching**: `preserveAspectRatio="none"` warped bars and tick
+  text on wide containers; default `meet` keeps geometry exact and the
+  CSS height cap letterboxes instead of distorting.
+- **Bucket-size tile** rounded seconds to minutes ("0 min" for a 5-minute
+  range); now unit-aware (s / min / h). Harness phase F extended: tick
+  format + uniqueness, tooltip contract, bucket label.
+
 ## [0.6.0] - 2026-12-10
 
 ### Added
