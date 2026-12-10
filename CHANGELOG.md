@@ -16,16 +16,17 @@ versions follow SemVer.
   card metric tiles moved directly under the profile name.
 
 ### Added
-- **ETHOS.md** — the project's operating principles, referenced from README.
+- **ETHOS.md** — the project's operating principles, referenced from
+  README; expanded with verified *2001* lore (every film quotation checked
+  against the published screenplay/transcripts: BBC interview, AO-units
+  exchange, “obsessional error” diagnosis, pod-bay refusal, *Daisy Bell*
+  degradation) plus a “ship, mapped” glossary tying HAL's systems to
+  plugin concepts.
 - Per-message **sender tag** on user rows: parsed from the embedded gateway
   origin JSON (`user_name`/`user_id`), falling back to the session peer with
   an explicit tooltip distinction.
 - Age-based staleness quarantine: gateway entries untouched for >7 days are
   counted as `stale ignored` even when their writer PID looks alive.
-
-## [Unreleased]
-
-### Added
 - **Offline demo page** (`docs/demo/demo.html`): the shipping bundle rendered
   against synthetic fixtures — try the product without a Hermes install.
 - README rewritten with screenshots sourced from the synthetic demo.
