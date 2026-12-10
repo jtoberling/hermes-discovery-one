@@ -1,4 +1,4 @@
-// Regression harness: mount the real Mission Control bundle under jsdom
+// Regression harness: mount the real Discovery One bundle under jsdom
 // with the documented SDK surface; walk fleet -> profile -> session;
 // capture every console.error / uncaught exception.
 const fs = require("fs");
@@ -9,7 +9,7 @@ const React = webReq("react");
 const ReactDOM = webReq("react-dom/client");
 
 const dom = new JSDOM(`<!doctype html><html><body><div id="root"></div></body></html>`,
-  { pretendToBeVisual: true, url: "http://192.168.1.42:9119/mission-control" });
+  { pretendToBeVisual: true, url: "http://192.168.1.42:9119/hermes-discovery-one" });
 global.window = dom.window; global.document = dom.window.document;
 global.navigator = dom.window.navigator; global.HTMLElement = dom.window.HTMLElement;
 global.Event = dom.window.Event; global.MouseEvent = dom.window.MouseEvent;
@@ -72,7 +72,7 @@ const registry = {};
 dom.window.__HERMES_PLUGINS__ = { register: (n, c) => { registry[n] = c; }, registerSlot: () => {} };
 
 const bundle = fs.readFileSync(process.env.BUNDLE ||
-  "/home/hermes/.hermes/plugins/mission-control/dashboard/dist/index.js", "utf8");
+  "/home/hermes/.hermes/plugins/hermes-discovery-one/dashboard/dist/index.js", "utf8");
 try { (0, eval)(bundle); } catch (e) { problems.push("IIFE threw: " + e.stack.slice(0, 500)); }
 
 function report(label) {
@@ -82,7 +82,7 @@ function report(label) {
 }
 
 (async () => {
-  const Comp = registry["mission-control"];
+  const Comp = registry["hermes-discovery-one"];
   if (!Comp) { console.log("RESULT: REGISTER MISSING ->", Object.keys(registry), problems); process.exit(1); }
   const root = ReactDOM.createRoot(document.getElementById("root"));
   await React.act(async () => { root.render(React.createElement(Comp)); });

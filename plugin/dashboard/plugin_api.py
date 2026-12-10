@@ -1,6 +1,6 @@
-"""Mission Control dashboard plugin — backend routes.
+"""Discovery One dashboard plugin — backend routes.
 
-Mounted at /api/plugins/mission-control/ by the dashboard.
+Mounted at /api/plugins/hermes-discovery-one/ by the dashboard.
 
 Design rules baked in from the hermes-activity.sh audit:
   * read-only SQLite URIs + busy_timeout (safe next to a live gateway)
@@ -23,7 +23,7 @@ from fastapi import APIRouter, HTTPException, Query
 router = APIRouter()
 
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 
 
 def _hermes_home() -> Path:
@@ -241,7 +241,7 @@ def _gateway_info(d: Path, name: str = "default", is_default: bool = False,
 
 @router.get("/health")
 async def health():
-    return {"ok": True, "plugin": "mission-control", "version": VERSION,
+    return {"ok": True, "plugin": "hermes-discovery-one", "version": VERSION,
             "hermes_home": str(_hermes_home())}
 
 

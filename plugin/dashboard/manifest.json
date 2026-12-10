@@ -1,11 +1,11 @@
 {
-  "name": "mission-control",
-  "label": "Mission Control",
+  "name": "hermes-discovery-one",
+  "label": "Discovery One",
   "description": "Hierarchical drill-down into profile sessions: fleet -> profile -> session -> timeline. Read-only state.db access, honest window semantics and counters.",
   "icon": "Activity",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "tab": {
-    "path": "/mission-control",
+    "path": "/hermes-discovery-one",
     "position": "end"
   },
   "entry": "dist/index.js",

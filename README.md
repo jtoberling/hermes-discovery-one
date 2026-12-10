@@ -1,8 +1,8 @@
-# Mission Control
+# Discovery One
 
 **See what your Hermes agents are actually doing — in one tab.**
 
-Mission Control is a dashboard plugin for [Hermes Agent](https://hermes-agent.nousresearch.com)
+Discovery One is a dashboard plugin for [Hermes Agent](https://hermes-agent.nousresearch.com)
 that turns your session store into an instant observability layer: every
 profile, every session, every message, every tool call — drilled down exactly
 as far as you care, refreshed continuously, and never lying to you about what
@@ -10,6 +10,10 @@ it counted.
 
 No agents of its own, no database of its own, no guesswork. Just a read-only
 lens over the state your agents already write.
+
+The principles behind every choice in this codebase — truth over comfort,
+read-only guarantees, quarantine instead of decoration — are written down in
+[ETHOS.md](ETHOS.md). Read it before you trust a single number here.
 
 ## Fleet at a glance
 
@@ -62,8 +66,8 @@ The repository ships an **offline demo** rendering the *shipping bundle*
 against fully synthetic fixture data — no Hermes installation required:
 
 ```bash
-git clone https://github.com/jtoberling/hermes-mission-control
-cd hermes-mission-control
+git clone https://github.com/jtoberling/hermes-hermes-discovery-one
+cd hermes-hermes-discovery-one
 python3 -m http.server 8123
 # open http://127.0.0.1:8123/docs/demo/demo.html
 ```
@@ -75,14 +79,14 @@ arguments, filters, refresh controls — before it ever touches your data.
 
 ```bash
 ./install.sh                                  # place files under ~/.hermes/plugins/
-hermes plugins enable mission-control         # explicit consent gate (GHSA-mcfc-hp25-cjv7)
+hermes plugins enable hermes-discovery-one         # explicit consent gate (GHSA-mcfc-hp25-cjv7)
 systemctl --user restart hermes-dashboard     # API routes mount at startup
 ```
 
-Hard-refresh the dashboard (**Ctrl+Shift+R**) → **Mission Control** appears in
+Hard-refresh the dashboard (**Ctrl+Shift+R**) → **Discovery One** appears in
 the sidebar. UI-only updates hot-load; `plugin_api.py` / `manifest.json`
-changes need the restart. Uninstall: `hermes plugins disable mission-control`,
-delete `~/.hermes/plugins/mission-control/`, restart.
+changes need the restart. Uninstall: `hermes plugins disable hermes-discovery-one`,
+delete `~/.hermes/plugins/hermes-discovery-one/`, restart.
 
 Requires a Hermes Agent web dashboard that can read `~/.hermes/**/state.db`
 (read-only is sufficient).
@@ -92,7 +96,7 @@ Requires a Hermes Agent web dashboard that can read `~/.hermes/**/state.db`
 - Frontend: hand-written ES5-safe IIFE on the official plugin SDK
   (`window.__HERMES_PLUGIN_SDK__`) — deliberately **no build step**, no npm
   dependencies in the shipped artifact.
-- Backend: a single FastAPI router mounted at `/api/plugins/mission-control/`.
+- Backend: a single FastAPI router mounted at `/api/plugins/hermes-discovery-one/`.
 
 ```
 plugin/dashboard/

@@ -4,6 +4,25 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow SemVer.
 
+## [0.3.0] - 2026-12-10
+
+### Changed
+- **Project renamed**: *Mission Control* → **Discovery One**
+  (`hermes-discovery-one`). Plugin id, tab path (`/hermes-discovery-one`),
+  API mount (`/api/plugins/hermes-discovery-one/`), install destination
+  (`~/.hermes/plugins/hermes-discovery-one/`) and the GitHub repository all
+  carry the new name. Existing installs must re-enable under the new id.
+- Session statistics bar moved above the timeline at readable size; fleet
+  card metric tiles moved directly under the profile name.
+
+### Added
+- **ETHOS.md** — the project's operating principles, referenced from README.
+- Per-message **sender tag** on user rows: parsed from the embedded gateway
+  origin JSON (`user_name`/`user_id`), falling back to the session peer with
+  an explicit tooltip distinction.
+- Age-based staleness quarantine: gateway entries untouched for >7 days are
+  counted as `stale ignored` even when their writer PID looks alive.
+
 ## [Unreleased]
 
 ### Added

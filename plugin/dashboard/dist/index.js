@@ -6,7 +6,7 @@
   var h = R.createElement;
   var useState = SDK.hooks.useState, useEffect = SDK.hooks.useEffect;
   var fetchJSON = SDK.fetchJSON;
-  var BASE = "/api/plugins/mission-control";
+  var BASE = "/api/plugins/hermes-discovery-one";
   var WINDOWS = [["5m", 5], ["1h", 60], ["6h", 360], ["24h", 1440], ["All", 0]];
   var FONT_SIZES = [["S", 12.5], ["M", 14], ["L", 16]];
   var REFRESH_OPTS = [["15s", 15], ["30s", 30], ["1m", 60], ["5m", 300], ["Off", 0]];
@@ -365,7 +365,7 @@
     return h("div", { className: "mc-root" + (dense ? " mc-dense" : ""),
         style: { fontSize: fontSize + "px" } },
       h("div", { className: "mc-titlebar" },
-        h("span", { className: "mc-title" }, "Mission Control"),
+        h("span", { className: "mc-title" }, "Discovery One"),
         h("span", { className: "mc-sub" }, "profiles \u2192 sessions \u2192 timeline"),
         h("span", { className: "mc-live" },
           h("span", { className: "mc-seg" }, FONT_SIZES.map(function (o) {
@@ -383,5 +383,5 @@
       h(Crumbs, { items: crumbs }), body);
   }
 
-  window.__HERMES_PLUGINS__.register("mission-control", MissionControl);
+  window.__HERMES_PLUGINS__.register("hermes-discovery-one", MissionControl);
 })();

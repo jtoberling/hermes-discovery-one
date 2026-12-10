@@ -1,7 +1,7 @@
 {
-  "name": "mission-control-tests",
+  "name": "hermes-discovery-one-tests",
   "private": true,
-  "description": "Regression harness for the Mission Control dashboard plugin",
+  "description": "Regression harness for the Discovery One dashboard plugin",
   "dependencies": {
     "jsdom": "^26.0.0"
   }
