@@ -4,6 +4,19 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow SemVer.
 
+## [Unreleased]
+
+### Changed
+- **Repository layout flattened for catalog admission**: `plugin/plugin.yaml`
+  and `plugin/__init__.py` moved to the repo root, `plugin/dashboard/` to
+  `dashboard/` — matching the accepted agent-galaxy pattern so
+  `hermes plugins validate .` passes at the repo root and a catalog clone
+  finds the manifest where the installer expects it. `install.sh`,
+  harness BUNDLE path, demo.html and docs updated accordingly. No runtime
+  behavior change (same files, same versions).
+- Generated `design/mockup.html` removed from the working tree; it stays
+  gitignored and rebuildable via `design/build_mockup.py`.
+
 ## [0.9.0] - 2026-12-13
 
 ### Added

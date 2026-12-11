@@ -41,7 +41,7 @@ artifact. Keep it that way unless there is a strong reason.
 
 1. **Backend** — FastAPI `TestClient` against `plugin_api.py` via the
    hermes-agent venv python. Cover new routes and renamed params.
-2. **Frontend** — `BUNDLE=plugin/dashboard/dist/index.js node tests/harness.js`
+2. **Frontend** — `BUNDLE=dashboard/dist/index.js node tests/harness.js`
    (needs jsdom + the dashboard web build's React; see header of the harness
    file). Walks fleet → profile → session, clicks every control, asserts zero
    console problems. When you change the bundle, update fixtures **and**
@@ -59,6 +59,6 @@ logical change per commit. Mention the root cause in the body for fixes —
 
 ## Versioning
 
-Semver in two places that must stay in sync: `plugin/dashboard/manifest.json`
-and `VERSION` in `plugin/dashboard/plugin_api.py`. Record user-visible
+Semver in two places that must stay in sync: `dashboard/manifest.json`
+and `VERSION` in `dashboard/plugin_api.py`. Record user-visible
 changes in `CHANGELOG.md`.

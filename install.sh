@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Telepiti a hermes-discovery-one dashboard plugint ~/.hermes/plugins/ alá.
-# Hasznalat: ./install.sh   (forras: a repo plugin/ alkonyvtara)
+# Hasznalat: ./install.sh   (forras: a repo gyokeri dashboard/ almappa)
 set -euo pipefail
-SRC="$(cd "$(dirname "$0")" && pwd)/plugin"
+SRC="$(cd "$(dirname "$0")" && pwd)"
 DST="${HERMES_HOME:-$HOME/.hermes}/plugins/hermes-discovery-one"
 mkdir -p "$DST"
 rsync -a --delete "$SRC/dashboard/" "$DST/dashboard/"

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Discovery One — offline demo (synthetic data)</title>
-<link rel="stylesheet" href="../../plugin/dashboard/dist/style.css">
+<link rel="stylesheet" href="../../dashboard/dist/style.css">
 <style>
   /* Stand-in for the Hermes dashboard theme (dark) */
   :root{
@@ -24,7 +24,7 @@
 <body>
 <div class="shell">
   <div class="banner"><b>DEMO</b> — synthetic data only. Renders the shipping
-    plugin bundle (<code>plugin/dashboard/dist/index.js</code>) against fixture data;
+    plugin bundle (<code>dashboard/dist/index.js</code>) against fixture data;
     no Hermes state is read.</div>
   <div id="root"></div>
 </div>
@@ -144,7 +144,7 @@ window.__HERMES_PLUGIN_SDK__ = {
 var REGISTRY = {};
 window.__HERMES_PLUGINS__ = { register: function (n, c) { REGISTRY[n] = c; }, registerSlot: function () {} };
 </script>
-<script src="../../plugin/dashboard/dist/index.js"></script>
+<script src="../../dashboard/dist/index.js"></script>
 <script>
 ReactDOM.createRoot(document.getElementById("root"))
   .render(React.createElement(REGISTRY["hermes-discovery-one"]));

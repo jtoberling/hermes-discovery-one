@@ -100,7 +100,7 @@ Requires a Hermes Agent web dashboard that can read `~/.hermes/**/state.db`
 - Backend: a single FastAPI router mounted at `/api/plugins/hermes-discovery-one/`.
 
 ```
-plugin/dashboard/
+dashboard/
   manifest.json      plugin descriptor (tab, entry, css, api)
   plugin_api.py      FastAPI router
   dist/index.js      frontend bundle
@@ -117,7 +117,7 @@ Every change is gated by two automated checks before it ships:
 
 1. **Backend** — FastAPI `TestClient` exercises every route against real
    SQLite semantics (run with the hermes-agent venv python).
-2. **Frontend** — `BUNDLE=plugin/dashboard/dist/index.js node tests/harness.js`
+2. **Frontend** — `BUNDLE=dashboard/dist/index.js node tests/harness.js`
    walks all three levels, clicks every control, and fails on a single console
    error. Fixtures and assertions change **together**.
 
