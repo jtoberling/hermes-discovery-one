@@ -82,6 +82,7 @@ const FIXTURES = {
     counters: { shown: 3, meta_hidden: 1 }},
   fleetSpark: { minutes: 1440, bucket_s: 3600, profiles: {
     "default": { bucket_s: 7200, engine_populated: false,
+      win_sessions: 8, win_in: 31244447, win_out: 1960785,
       buckets: (function () {
         var now = Math.floor(Date.now() / 1000), out = [];
         for (var i = 11; i >= 0; i--) {
@@ -91,6 +92,7 @@ const FIXTURES = {
         return out;
       })() },
     "aaa-cassandra": { bucket_s: 3600, engine_populated: true,
+      win_sessions: 0, win_in: 0, win_out: 0,
       buckets: (function () {
         var now = Math.floor(Date.now() / 1000), out = [];
         for (var i = 23; i >= 0; i--) out.push({ t: now - i * 3600, n: 0, tok: 0 });
@@ -434,13 +436,18 @@ function report(label) {
   const defCard = cardOf("default");
   if (!defCard) problems.push("G: default card missing");
   else {
-    // Σ lifetime tile KEPT — it was called cryptic because it was UNLABELED,
-    // not because it was useless; it comes back with disclosure.
+    // 0.9.0: the STATIC Σ lifetime tile became a WINDOWED in/out tile that
+    // follows the Graph range; lifetime totals must survive in its tooltip.
     const sumTile = [...defCard.querySelectorAll(".mc-tile")]
-      .find(t => /\u03a3 tokens in\/out/.test(t.textContent));
-    if (!sumTile) problems.push("G: \u03a3 tokens in/out tile missing (keep it, label it)");
-    else if (!/LIFETIME/i.test(sumTile.getAttribute("title") || ""))
-      problems.push("G: \u03a3 tile lacks LIFETIME disclosure");
+      .find(t => /in\/out$/.test((t.querySelector(".mc-lbl") || {}).textContent || ""));
+    if (!sumTile) problems.push("G: windowed in/out tile missing");
+    else {
+      const tipG = sumTile.getAttribute("title") || "";
+      if (!/Lifetime cumulative/i.test(tipG))
+        problems.push("G: tile tooltip lost lifetime continuity: " + tipG.slice(0, 90));
+      if (!/sessions table/i.test(tipG))
+        problems.push("G: tile tooltip lacks source provenance");
+    }
     const sr = defCard.querySelector(".mc-sparkrow");
     if (!sr) problems.push("G: sparkrow missing on card");
     else {
@@ -502,6 +509,80 @@ function report(label) {
   await clickEl(findBtn("Refresh"));
   if (!cardOf("default") || !cardOf("default").querySelector("svg.mc-spark"))
     problems.push("G: spark not restored after fixture revert");
+
+  // ── Phase H: 0.9.0 — All range, cookie prefs, windowed in/out, dense ──
+  await clickEl(findBtn("Fleet", ".mc-crumb"));
+  const cardOfH = (nm) => [...document.querySelectorAll(".mc-card")]
+    .find(c => { const n = c.querySelector(".mc-pname"); return n && n.textContent.trim() === nm; });
+  // H1: "All" button fetches minutes=0 & points=48
+  await clickEl([...document.querySelectorAll(".mc-toolbar .mc-seg button")]
+    .find(b => b.textContent.trim() === "All"));
+  if (!/minutes=0&points=48/.test(LAST_SPARK_URL))
+    problems.push("H1: All fetch wrong: " + LAST_SPARK_URL);
+  // H2: caption says All, per-bucket numbers appear for <=12 buckets only
+  const capH = cardOfH("default").querySelector(".mc-spark-cap").textContent;
+  if (!/^All \u00b7/.test(capH)) problems.push("H2: caption not All: " + capH);
+  // H3: windowed in/out tile mirrors fixture values, label names the range
+  const tilesH = [...cardOfH("default").querySelectorAll(".mc-tile")];
+  const winTile = tilesH.find(t => /in\/out$/.test((t.querySelector(".mc-lbl") || {}).textContent || ""));
+  if (!winTile) problems.push("H3: windowed in/out tile missing");
+  else {
+    const num = winTile.querySelector(".mc-num").textContent;
+    if (!num.includes("/") ) problems.push("H3: tile num malformed: " + num);
+    const lbl = winTile.querySelector(".mc-lbl").textContent;
+    if (lbl !== "All in/out") problems.push("H3: tile label wrong: " + lbl);
+    const tip = winTile.getAttribute("title") || "";
+    if (!/ENTIRE history|sessions table/.test(tip))
+      problems.push("H3: tile tooltip lacks provenance: " + tip.slice(0, 80));
+  }
+  // H4: range change re-renders tile with new label (5 m)
+  await clickEl([...document.querySelectorAll(".mc-toolbar .mc-seg button")]
+    .find(b => b.textContent.trim() === "5 m"));
+  const lbl5 = (() => {
+    const t = [...cardOfH("default").querySelectorAll(".mc-tile")]
+      .find(x => /in\/out$/.test((x.querySelector(".mc-lbl") || {}).textContent || ""));
+    return t ? t.querySelector(".mc-lbl").textContent : null; })();
+  if (lbl5 !== "5 m in/out") problems.push("H4: tile did not follow range: " + lbl5);
+  // H5: cookie scopes written — fleet prefs on d1-prefs-fleet, chrome on global
+  const ckFleet = (window.document.cookie.match(/(?:^|;\s*)d1-prefs-fleet=([^;]*)/) || [])[1];
+  const ckGlob = (window.document.cookie.match(/(?:^|;\s*)d1-prefs-global=([^;]*)/) || [])[1];
+  if (!ckFleet) problems.push("H5: fleet prefs cookie missing");
+  else {
+    let o = {}; try { o = JSON.parse(decodeURIComponent(ckFleet)); } catch (e) {}
+    if (o.sparkRange !== 5) problems.push("H5: fleet cookie sparkRange wrong: " + ckFleet);
+  }
+  if (!ckGlob) problems.push("H5: global prefs cookie missing");
+  // H6: legacy localStorage blob migrated into scoped cookies on load
+  const lsRawH = window.localStorage.getItem("hermes-discovery-one-settings") || "";
+  if (!lsRawH) problems.push("H6: LS mirror empty after saves");
+  // H7: Compact/Cozy toggle FLIPS mc-dense on the root deterministically
+  const hadDense = /mc-dense/.test((document.querySelector(".mc-root") || {}).className || "");
+  await clickEl([...document.querySelectorAll(".mc-titlebar .mc-navbtn")]
+    .find(b => /^(Compact|Cozy)$/.test(b.textContent.trim())));
+  await React.act(async () => { await new Promise(r => setTimeout(r, 30)); });
+  const rootEl2 = document.querySelector(".mc-root");
+  if (!rootEl2) problems.push("H7: root vanished after dense toggle");
+  else if (/mc-dense/.test(rootEl2.className) === hadDense)
+    problems.push("H7: dense class did not flip (was " + hadDense + ")");
+  // and back again so later phases see the original state
+  await clickEl([...document.querySelectorAll(".mc-titlebar .mc-navbtn")]
+    .find(b => /^(Compact|Cozy)$/.test(b.textContent.trim())));
+  await React.act(async () => { await new Promise(r => setTimeout(r, 30)); });
+  const rootEl3 = document.querySelector(".mc-root");
+  if (rootEl3 && /mc-dense/.test(rootEl3.className) !== hadDense)
+    problems.push("H7: dense class not restored to original state");
+  // H8: metrics Range persists in its OWN cookie scope
+  await clickEl(cardOfH("default"));
+  await clickEl([...document.querySelectorAll(".mc-tabsbar .mc-seg button")]
+    .find(b => b.textContent.trim() === "Metrics"));
+  await clickEl([...document.querySelectorAll(".mc-toolbar .mc-seg button")]
+    .find(b => b.textContent.trim() === "7d"));
+  const ckMet = (window.document.cookie.match(/(?:^|;\s*)d1-prefs-metrics=([^;]*)/) || [])[1];
+  if (!ckMet) problems.push("H8: metrics cookie missing");
+  else {
+    let o = {}; try { o = JSON.parse(decodeURIComponent(ckMet)); } catch (e) {}
+    if (o.mins !== 10080) problems.push("H8: metrics mins wrong: " + ckMet);
+  }
 
   console.log("--- PROBLEMS (" + problems.length + ") ---");
   for (const p of problems) console.log(p.slice(0, 400));

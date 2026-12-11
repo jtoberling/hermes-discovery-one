@@ -23,7 +23,7 @@ from fastapi import APIRouter, HTTPException, Query
 router = APIRouter()
 
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
-VERSION = "0.8.0"
+VERSION = "0.9.0"
 
 
 def _hermes_home() -> Path:
@@ -459,17 +459,44 @@ async def timeseries(name: str,
 
 
 @router.get("/fleet/spark")
-async def fleet_spark(minutes: int = Query(1440, ge=5, le=129600),
+async def fleet_spark(minutes: int = Query(1440, ge=0, le=129600),
                       points: int = Query(24, ge=6, le=96)):
     """Compact per-profile activity series for the fleet main screen.
 
     ONE grouped SELECT per profile state.db (same epoch-aligned bucketing
     and the same honesty rules as /timeseries: exact counts, char estimates
     flagged when the engine recorded no token_count). Profiles without a
-    database answer null — the UI renders an explicit empty placeholder."""
+    database answer null — the UI renders an explicit empty placeholder.
+
+    minutes=0 selects ALL-TIME: the window opens at the oldest message any
+    profile store holds, so the bucket grid stays comparable across agents.
+    Buckets additionally carry a role-split direction estimate — input side
+    = user+tool message chars, output side = assistant chars, ~4 chars/token
+    — because token_count records totals without direction. The split is
+    ALWAYS an estimate and is labelled as such in the UI.
+
+    Each profile additionally carries WINDOWED session-token totals
+    (win_sessions/win_in/win_out) summed from the sessions table for the
+    selected range — engine-recorded, exact, and they move WITH the graph
+    range. minutes=0 reproduces the lifetime totals."""
     now = time.time()
-    start = now - minutes * 60
-    bs = max(5, int(minutes * 60 / points))
+    if minutes == 0:
+        oldest = None
+        for _n, d2, _def in _profile_dirs():
+            if not (d2 / "state.db").is_file():
+                continue
+            c2 = _conn(d2)
+            try:
+                row = c2.execute("SELECT MIN(timestamp) FROM messages").fetchone()
+            finally:
+                c2.close()
+            if row and row[0] is not None:
+                oldest = row[0] if oldest is None else min(oldest, row[0])
+        start = float(oldest) if oldest is not None else now - 86400 * 365
+    else:
+        start = now - minutes * 60
+    span = max(now - start, 60)
+    bs = max(5, int(span / points))
     out = {}
     for name, d, _default in _profile_dirs():
         if not (d / "state.db").is_file():
@@ -481,7 +508,13 @@ async def fleet_spark(minutes: int = Query(1440, ge=5, le=129600),
                 "SELECT (CAST(timestamp AS INTEGER) / ?) * ? AS b,"
                 " COUNT(*),"
                 " COALESCE(SUM(token_count), 0),"
-                " COALESCE(SUM(LENGTH(COALESCE(content, ''))), 0)"
+                " COALESCE(SUM(LENGTH(COALESCE(content, ''))), 0),"
+                " COALESCE(SUM(CASE WHEN role = 'assistant'"
+                "   THEN LENGTH(COALESCE(content, '')) ELSE 0 END), 0),"
+                " COALESCE(SUM(CASE WHEN role <> 'assistant'"
+                "   THEN COALESCE(token_count, 0) ELSE 0 END), 0),"
+                " COALESCE(SUM(CASE WHEN role = 'assistant'"
+                "   THEN COALESCE(token_count, 0) ELSE 0 END), 0)"
                 " FROM messages WHERE timestamp >= ? AND timestamp <= ?"
                 " GROUP BY b ORDER BY b",
                 (bs, bs, start, now)).fetchall()
@@ -498,11 +531,51 @@ async def fleet_spark(minutes: int = Query(1440, ge=5, le=129600),
             n = r[1] if r else 0
             raw = r[2] if r else 0
             chars = r[3] if r else 0
+            achars = r[4] if r else 0
+            raw_in = r[5] if r else 0
+            raw_out = r[6] if r else 0
             tok = raw if engine_pop else (chars // 4 if chars else 0)
-            buckets.append({"t": b, "n": n, "tok": tok})
+            # direction split: engine token_count carries no direction, so
+            # the split ALWAYS comes from message roles (~4 chars/token on
+            # the estimate path) — the UI labels it as such.
+            if engine_pop and (raw_in or raw_out):
+                tin, tout = raw_in, raw_out
+            else:
+                tin = (chars - achars) // 4
+                tout = achars // 4
+            buckets.append({"t": b, "n": n, "tok": tok,
+                            "tin": tin, "tout": tout})
+        dir_est = not any((r[5] if len(r) > 5 else 0) or (r[6] if len(r) > 6 else 0)
+                          for r in rows)
+        # Windowed engine-recorded session tokens (exact, NOT char-guesses):
+        # sessions whose activity falls inside the selected graph window.
+        # minutes=0 (All) => every session ever stored == lifetime totals.
+        s_con = _conn(d)
+        try:
+            if minutes == 0:
+                srow = s_con.execute(
+                    "SELECT COUNT(*),"
+                    " COALESCE(SUM(COALESCE(input_tokens, 0)), 0),"
+                    " COALESCE(SUM(COALESCE(output_tokens, 0)), 0)"
+                    " FROM sessions").fetchone()
+            else:
+                srow = s_con.execute(
+                    "SELECT COUNT(*),"
+                    " COALESCE(SUM(COALESCE(input_tokens, 0)), 0),"
+                    " COALESCE(SUM(COALESCE(output_tokens, 0)), 0)"
+                    " FROM sessions"
+                    " WHERE COALESCE(last_activity_at, started_at, 0) >= ?"
+                    "   AND COALESCE(last_activity_at, started_at, 0) <= ?",
+                    (start, now)).fetchone()
+        finally:
+            s_con.close()
         out[name] = {"bucket_s": bs, "engine_populated": engine_pop,
-                     "buckets": buckets}
-    return {"minutes": minutes, "bucket_s": bs, "profiles": out}
+                     "direction_estimated": dir_est,
+                     "win_sessions": srow[0], "win_in": srow[1],
+                     "win_out": srow[2],
+                     "start": start, "buckets": buckets}
+    return {"minutes": minutes, "all_time": minutes == 0,
+            "bucket_s": bs, "profiles": out}
 
 
 @router.get("/sessions/{sid}/messages")

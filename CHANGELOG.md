@@ -4,6 +4,34 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow SemVer.
 
+## [0.9.0] - 2026-12-13
+
+### Added
+- **Graph range control ends at `All`** instead of 90 d: `minutes=0` opens
+  the window at the oldest message any profile store holds, bucket grid
+  adapts (48 points), and the response flags `all_time` + `start`.
+- **Windowed in/out token tile follows the graph range**: each fleet card
+  shows engine-recorded session input/output tokens summed for the SELECTED
+  window (`win_in`/`win_out`/`win_sessions` from the sessions table — exact
+  figures, not char-guesses). The lifetime cumulative sum survives inside
+  the tile tooltip; `All` reproduces it exactly.
+- **Per-page preference cookies**: chrome (font/density/auto-refresh),
+  fleet view (sort/order/graph-range) and metrics view (range) each persist
+  on their OWN cookie (`d1-prefs-global`, `d1-prefs-fleet`,
+  `d1-prefs-metrics`; path=/, 1-year max-age, SameSite=Lax). Cookies survive
+  browser restarts and session changes; localStorage remains as mirror and
+  legacy-blob migration source (one-time seed into scoped cookies).
+- Metrics-view Range selection now persists (was reset every mount).
+
+### Fixed
+- **Compact mode is a real density switch**: previously four paddings nobody
+  noticed. `.mc-dense` now tightens grid gap, card padding/radius, tile
+  sizing, label scale, chip size, row heights, tabbar/crumbs spacing and
+  spark height together — visibly different at a glance. Interactive
+  elements keep >=30px touch geometry.
+- `sparkRange=0` (All) survived persistence: `loadPrefs().sparkRange || 1440`
+  would have silently reset it to 24 h (0 is falsy) — now null-checked.
+
 ## [0.8.0] - 2026-12-11
 
 ### Added

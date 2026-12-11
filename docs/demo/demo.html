@@ -79,21 +79,25 @@ var FIXTURES = {
       src: "tui", model: "big-model", last: NOW - 86000, msgs: 12, tools: 3,
       in_tok: 21000, out_tok: 1800, state: "ended", state_note: "cli_close" } ] },
   fleetSpark: { minutes: 1440, bucket_s: 3600, profiles: {
-    "atlas": { bucket_s: 7200, engine_populated: false, buckets: (function () {
+    "atlas": { bucket_s: 7200, engine_populated: false,
+      win_sessions: 12, win_in: 9400000, win_out: 740000, buckets: (function () {
       var out = [];
       for (var i = 11; i >= 0; i--) out.push({ t: NOW - i * 7200,
         n: i % 3 === 0 ? 0 : 40 + (i * 17) % 90, tok: 900 + (i * 131) % 5200 });
       return out; })() },
-    "scout": { bucket_s: 7200, engine_populated: false, buckets: (function () {
+    "scout": { bucket_s: 7200, engine_populated: false,
+      win_sessions: 6, win_in: 4100000, win_out: 310000, buckets: (function () {
       var out = [];
       for (var i = 11; i >= 0; i--) out.push({ t: NOW - i * 7200,
         n: i % 5 === 0 ? 0 : 8 + (i * 7) % 30, tok: 200 + (i * 53) % 1400 });
       return out; })() },
-    "forge": { bucket_s: 7200, engine_populated: false, buckets: (function () {
+    "forge": { bucket_s: 7200, engine_populated: false,
+      win_sessions: 0, win_in: 0, win_out: 0, buckets: (function () {
       var out = [];
       for (var i = 11; i >= 0; i--) out.push({ t: NOW - i * 7200, n: 0, tok: 0 });
       return out; })() },
-    "nightwatch": { bucket_s: 7200, engine_populated: true, buckets: (function () {
+    "nightwatch": { bucket_s: 7200, engine_populated: true,
+      win_sessions: 2, win_in: 1500000, win_out: 96000, buckets: (function () {
       var out = [];
       for (var i = 11; i >= 0; i--) out.push({ t: NOW - i * 7200,
         n: i % 2 === 0 ? 3 : 0, tok: i % 2 === 0 ? 640 : 0 });

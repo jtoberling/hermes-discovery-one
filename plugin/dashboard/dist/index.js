@@ -15,7 +15,7 @@
   var TS_RANGES = [["5m", 5], ["1h", 60], ["6h", 360], ["24h", 1440],
                    ["7d", 10080], ["30d", 43200]];
   var SPARK_RANGES = [["5 m", 5, 10], ["1 h", 60, 10], ["24 h", 1440, 24],
-                      ["7 d", 10080, 28], ["30 d", 43200, 30], ["90 d", 129600, 30]];
+                      ["7 d", 10080, 28], ["30 d", 43200, 30], ["All", 0, 48]];
   var LS_KEY = "hermes-discovery-one-settings";
   // 0.8.0: one-time migration away from a corrupted legacy storage key
   // (U+2026 mojibake introduced by an earlier bad patch). Stored user
@@ -31,14 +31,64 @@
   } catch (e) {}
 
 
-  function loadPrefs() {
+  // ── 0.9.0 prefs: cookie-first, per-page scoping, localStorage mirror ──
+  // Cookies (path=/, 1-year max-age) survive browser restarts and session
+  // changes; localStorage stays as a same-browser mirror + migration base.
+  // Scopes: global chrome (fs/dense/rsec), fleet view (sort/sortDir/
+  // sparkRange), metrics view (mins) — each page's controls persist on
+  // their OWN cookie so views never clobber each other.
+  var CK_GLOBAL = ("d1-" + "prefs-" + "global");
+  var CK_FLEET = ("d1-" + "prefs-" + "fleet");
+  var CK_METRICS = ("d1-" + "prefs-" + "metrics");
+  var CK_MAX_AGE = 31536000; // 1 year
+  var CK_SCOPE_FIELDS = [
+    [CK_GLOBAL, ["fs", "dense", "rsec"]],
+    [CK_FLEET, ["sort", "sortDir", "sparkRange"]],
+    [CK_METRICS, ["mins"]] ];
+  function ckRead(name) {
+    try {
+      var m = String(window.document.cookie || "").match(
+        "(?:^|;\\s*)" + name + "=([^;]*)");
+      if (!m) return null;
+      var o = JSON.parse(decodeURIComponent(m[1]));
+      return (o && typeof o === "object") ? o : null;
+    } catch (e) { return null; }
+  }
+  function ckWrite(name, obj) {
+    try {
+      window.document.cookie = name + "=" + encodeURIComponent(JSON.stringify(obj))
+        + "; path=/; max-age=" + CK_MAX_AGE + "; SameSite=Lax";
+    } catch (e) {}
+  }
+  function lsRead() {
     try {
       var raw = window.localStorage.getItem(LS_KEY);
       if (raw) { var o = JSON.parse(raw); if (o && typeof o === "object") return o; }
     } catch (e) {}
-    return {};
+    return null;
   }
-  function savePrefs(o) { try { window.localStorage.setItem(LS_KEY, JSON.stringify(o)); } catch (e) {} }
+  function loadPrefs() {
+    var out = lsRead() || {};
+    // one-time migration: seed scoped cookies from the legacy blob
+    CK_SCOPE_FIELDS.forEach(function (pair) {
+      var cur = ckRead(pair[0]);
+      if (cur) { pair[1].forEach(function (f) { if (f in cur) out[f] = cur[f]; }); return; }
+      var seeded = {};
+      var any = false;
+      pair[1].forEach(function (f) { if (f in out) { seeded[f] = out[f]; any = true; } });
+      if (any) { ckWrite(pair[0], seeded); pair[1].forEach(function (f) { if (f in seeded) out[f] = seeded[f]; }); }
+    });
+    return out;
+  }
+  function savePrefs(o) {
+    try { window.localStorage.setItem(LS_KEY, JSON.stringify(o)); } catch (e) {}
+    CK_SCOPE_FIELDS.forEach(function (pair) {
+      var seeded = {}, any = false;
+      pair[1].forEach(function (f) {
+        if (Object.prototype.hasOwnProperty.call(o, f)) { seeded[f] = o[f]; any = true; } });
+      if (any) ckWrite(pair[0], seeded);
+    });
+  }
 
   function ago(ts) {
     if (!ts) return "never";
@@ -158,7 +208,8 @@
     var s = useAsync(BASE + "/overview?_r=" + props.nonce);
     // 0.7.0: the main screen answers "how is this agent doing?" with an
     // activity graph per card — not two unexplained cumulative sums.
-    var spr0 = useState(loadPrefs().sparkRange || 1440), sparkMin = spr0[0], setSparkMin = spr0[1];
+    var srInit = loadPrefs().sparkRange;
+    var spr0 = useState(srInit != null ? srInit : 1440), sparkMin = spr0[0], setSparkMin = spr0[1];
     var spark = useAsync(BASE + "/fleet/spark?minutes=" + sparkMin
       + "&points=" + sparkPts(sparkMin) + "&_r=" + props.nonce);
     var dl = useState(null), deltas = dl[0], setDeltas = dl[1];
@@ -257,12 +308,26 @@
               h("div", { className: "mc-num" }, String(p.counts.sessions)),
               h("div", { className: "mc-lbl" }, "sessions (incl. arch.)")),
             Tile(String(p.counts.open != null ? p.counts.open : "?"), "open"),
-            Tile(tok(p.counts.in_tok) + "/" + tok(p.counts.out_tok),
-              "\u03a3 tokens in/out",
-              "LIFETIME cumulative \u2014 engine-recorded input/output tokens "
-              + "summed across EVERY session ever stored. Prompt tokens are "
-              + "resent on every turn, so input grows with conversation length. "
-              + "NOT a window figure; the graph below is the recent-activity view.")),
+          // 0.9.0: the in/out tile FOLLOWS the graph range — windowed
+          // engine-recorded session tokens from /fleet/spark (exact), with
+          // the lifetime sum kept in the tooltip for continuity.
+          (function () {
+            var sd = spark.data && spark.data.profiles
+              ? spark.data.profiles[p.name] : null;
+            if (!sd || sd.win_in == null) return null;
+            var lbl = rangeLbl(sparkMin) + " in/out";
+            return h("div", { className: "mc-tile", key: "wintok",
+              title: "Engine-recorded input/output tokens of the "
+                + (sparkMin === 0 ? "ENTIRE history" : rangeLbl(sparkMin) + " window")
+                + " (" + sd.win_sessions + " session"
+                + (sd.win_sessions === 1 ? "" : "s") + "), summed from the "
+                + "sessions table — exact figures, not estimates. Lifetime "
+                + "cumulative: " + tok(p.counts.in_tok) + "/" + tok(p.counts.out_tok)
+                + " (prompt tokens resend each turn, so this grows fast)." },
+              h("div", { className: "mc-num" },
+                tok(sd.win_in) + "/" + tok(sd.win_out)),
+              h("div", { className: "mc-lbl" }, lbl));
+          })()),
           SparkRow({ minutes: sparkMin, loading: spark.loading, err: spark.err,
             data: spark.data && spark.data.profiles ? spark.data.profiles[p.name] : null }),
           h("div", { className: "mc-chips" },
@@ -294,6 +359,7 @@
   // ="none" would stretch glyphs) anchor start/middle/end of the window.
   // Absence of activity is data: quiet windows say so. ──
   function rangeLbl(m) {
+    if (m === 0) return "All";
     for (var i = 0; i < SPARK_RANGES.length; i++)
       if (SPARK_RANGES[i][1] === m) return SPARK_RANGES[i][0];
     return m < 60 ? m + " min" : Math.round(m / 60) + " h";
@@ -421,7 +487,8 @@
       bars);
   }
   function MetricsView(pr) {
-    var rm0 = useState(1440), mins = rm0[0], setMins = rm0[1];
+    var mi = loadPrefs().mins;
+    var rm0 = useState(mi != null ? mi : 1440), mins = rm0[0], setMins = rm0[1];
     var url = BASE + "/profiles/" + encodeURIComponent(pr.profile)
       + "/timeseries?minutes=" + mins + "&_r=" + pr.nonce;
     var s = useAsync(url);
@@ -429,7 +496,10 @@
       h("div", { className: "mc-toolbar" },
         RefreshBtn({ onClick: pr.onRefresh }),
         h("span", { className: "mc-toggle-lbl" }, "Range:"),
-        Seg(TS_RANGES, mins, function (v) { setMins(v); })),
+        Seg(TS_RANGES, mins, function (v) {
+          setMins(v);
+          savePrefs(Object.assign(loadPrefs(), { mins: v }));
+        })),
       s.loading ? h(Loader) : s.err ? h(ErrBox, { err: s.err }) : (function () {
         var d = s.data || {};
         var t = d.totals || {};

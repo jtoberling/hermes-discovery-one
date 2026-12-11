@@ -87,10 +87,37 @@
 .mc-pill{padding:5px 12px;border-radius:12px;border:1px solid var(--color-border);background:transparent;
   color:inherit;opacity:.55;cursor:pointer;font-size:.9em;text-transform:capitalize;min-height:28px}
 .mc-pill.on{opacity:1;border-color:var(--color-ring);background:color-mix(in srgb,var(--color-accent) 10%,transparent)}
-.mc-dense .mc-card{padding:8px 10px}
-.mc-dense .mc-sessrow{padding:6px 10px}
-.mc-dense .mc-trow{padding:3px 10px}
-.mc-dense .mc-tile{padding:6px 8px}
+/* ── 0.9.0: Cozy/Compact is a REAL density switch ───────────────────────
+   Compact tightens every vertical rhythm lever at once — grid gap, card
+   padding, tile sizing, row heights, chip size, titlebar spacing — so the
+   difference is visible at a glance, not four paddings nobody notices.
+   Tap targets stay >=30px per ETHOS §accessibility: buttons keep their
+   min-height; only non-interactive spacing shrinks. */
+.mc-root.mc-dense{--mc-gap:7px}
+.mc-dense .mc-titlebar{margin-bottom:3px;gap:8px}
+.mc-dense .mc-toolbar{margin-bottom:7px;gap:8px}
+.mc-dense .mc-card{padding:5px 8px;border-radius:7px}
+.mc-dense .mc-row{gap:6px}
+.mc-dense .mc-pname{font-size:.98em}
+.mc-dense .mc-status{font-size:.82em}
+.mc-dense .mc-tiles{gap:8px;margin-top:5px}
+.mc-dense .mc-tile{padding:3px 6px;min-width:5em}
+.mc-dense .mc-num{font-size:.98em}
+.mc-dense .mc-lbl{font-size:.66em;letter-spacing:.03em}
+.mc-dense .mc-chips{gap:4px;margin-top:5px}
+.mc-dense .mc-chip{font-size:.7em;padding:0 6px;opacity:.68}
+.mc-dense .mc-sessrow{padding:4px 9px;gap:4px 12px}
+.mc-dense .mc-trow{padding:2px 9px;gap:7px}
+.mc-dense .mc-tabsbar{margin-bottom:6px}
+.mc-dense svg.mc-spark{height:26px}
+.mc-dense .mc-sparkrow{margin:5px 0 6px;padding-top:5px}
+.mc-dense .mc-spark-cap{font-size:.7em;margin-bottom:2px}
+.mc-dense .mc-sparkt{font-size:.6em;margin-top:1px}
+.mc-dense .mc-statstop{gap:8px;margin-bottom:6px}
+.mc-dense .mc-note{font-size:.78em;margin:4px 0}
+.mc-dense .mc-crumbs{margin-bottom:6px}
+/* interactive elements keep their touch geometry */
+.mc-dense .mc-seg button,.mc-dense .mc-navbtn{min-height:30px}
 /* session stats bar — above the timeline, readable */
 .mc-statstop{display:flex;flex-wrap:wrap;align-items:center;margin-bottom:10px;padding:9px 14px;
   border:1px solid var(--color-border,#2a2f3a);border-radius:10px;background:var(--color-card,#161a22);
