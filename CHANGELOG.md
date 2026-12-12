@@ -4,6 +4,16 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow SemVer.
 
+## [0.11.0] - 2026-12-12
+### Changed
+- Desktop Plugin SDK port: the full MissionControl UI (fleet/profile/session/
+  timeline/metrics views, spark ranges, density + font controls, refresh
+  options, cookie-backed prefs, ETHOS panel) now runs as a single
+  self-contained ESM module (`desktop/plugin.js`) under the new webapp plugin
+  host — vendored verbatim behind a local React/hooks/fetch shim.
+- Embedded style.css; no external asset dependency, no DOM/script injection.
+- Built-in fallback fleet-overview page if the backend is unreachable.
+
 ## [Unreleased]
 
 ### Changed
