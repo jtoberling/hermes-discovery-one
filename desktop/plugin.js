@@ -27,8 +27,29 @@ function d1TimeAgo(ts) {
   return Math.floor(s / 86400) + 'd'
 }
 
+// The webapp SPA keeps its grant in sessionStorage (key prefix
+// 'hermes.webapp.session.v1:', value = bearer token); bare same-origin
+// fetch gets 401 on /api/plugins/* without it. Scan for any such key
+// (basePath varies), attach it as Authorization.
+function d1SessionToken() {
+  try {
+    const prefix = 'hermes.webapp.session.v1:'
+    for (let i = 0; i < sessionStorage.length; i++) {
+      const k = sessionStorage.key(i)
+      if (k && k.indexOf(prefix) === 0) {
+        const v = sessionStorage.getItem(k)
+        if (v) return v
+      }
+    }
+  } catch (e) {}
+  return ''
+}
+
 async function d1FetchJSON(url) {
-  const res = await fetch(url, { credentials: 'same-origin' })
+  const headers = {}
+  const tok = d1SessionToken()
+  if (tok) headers['Authorization'] = '***' + tok
+  const res = await fetch(url, { credentials: 'same-origin', headers })
   if (!res.ok) throw new Error('HTTP ' + res.status + ' ' + url)
   return res.json()
 }
