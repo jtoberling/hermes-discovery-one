@@ -4,6 +4,16 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow SemVer.
 
+## [0.11.1] - 2026-12-13
+### Fixed
+- d1TimeAgo floored the wrong operand (left side only), leaking SQLite REAL
+  epoch fractions into "last activity" tiles ("56.3926...s"). The difference
+  is now floored as a whole.
+- Verified against the real profile store through a guarded harness serving
+  the actual plugin_api.py router + actual desktop/plugin.js in Chromium:
+  fleet cards, chips, controls render; unauthenticated access fails loudly
+  (401 surfaced in-UI), never blank-fakes.
+
 ## [0.11.0] - 2026-12-12
 ### Changed
 - Desktop Plugin SDK port: the full MissionControl UI (fleet/profile/session/
