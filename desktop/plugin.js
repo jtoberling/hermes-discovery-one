@@ -1,5 +1,5 @@
 /**
- * hermes-discovery-one — Desktop Plugin SDK (v0.11.0, self-contained port)
+ * hermes-discovery-one — Desktop Plugin SDK (v0.11.2, self-contained port, base-path aware)
  *
  * A MissionControl UI (korábbi dashboard/dist/index.js, 924 sor) változatlan
  *测试telenül fut tovább: az IIFE helyett ESM module, a SDK-hozzáférés
@@ -73,7 +73,13 @@ var SDK = {
   fetchJSON: d1FetchJSON,
   utils: { timeAgo: d1TimeAgo }
 }
-var BASE = "/api/plugins/hermes-discovery-one";
+// Base-path aware: behind a path-prefix reverse proxy (e.g. https://host/hermes/) the
+// server injects window.__HERMES_BASE_PATH__ into the app shell; a bare "/api/..." URL
+// would then miss the prefix and 404. Direct :9119 access leaves the global empty.
+var BP = "";
+try { BP = String((typeof window !== "undefined" && window.__HERMES_BASE_PATH__) || ""); } catch (e) { BP = ""; }
+BP = BP.replace(/\/+$/, "");
+var BASE = BP + "/api/plugins/hermes-discovery-one";
   var WINDOWS = [["5m", 5], ["1h", 60], ["6h", 360], ["24h", 1440], ["All", 0]];
   var FONT_SIZES = [["S", 12.5], ["M", 14], ["L", 16]];
   var REFRESH_OPTS = [["15s", 15], ["30s", 30], ["1m", 60], ["5m", 300], ["Off", 0]];
