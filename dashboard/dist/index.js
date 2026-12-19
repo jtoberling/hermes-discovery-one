@@ -176,8 +176,8 @@
         return h(R.Fragment, { key: i },
           i > 0 ? h("span", { className: "mc-sep" }, "\u203a") : null,
           it.onClick
-            ? h("button", { className: "mc-crumb", onClick: it.onClick }, it.label)
-            : h("span", { className: "mc-crumb cur" }, it.label));
+            ? h("button", { className: "mc-crumb lvl" + Math.min(i, 3), onClick: it.onClick }, it.label)
+            : h("span", { className: "mc-crumb cur lvl" + Math.min(i, 3) }, it.label));
       }));
   }
   function Seg(options, value, onChange) {
