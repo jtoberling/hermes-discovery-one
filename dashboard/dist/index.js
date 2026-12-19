@@ -98,11 +98,11 @@
   function ago(ts) {
     if (!ts) return "never";
     if (SDK.utils && SDK.utils.timeAgo) { try { return SDK.utils.timeAgo(ts); } catch (e) {} }
-    var d = Date.now() / 1000 - ts;
-    if (d < 60) return Math.floor(d) + "s ago";
-    if (d < 3600) return Math.floor(d / 60) + "m ago";
-    if (d < 86400) return Math.floor(d / 3600) + "h ago";
-    return Math.floor(d / 86400) + "d ago";
+    var d = Math.max(0, Date.now() / 1000 - Number(ts));
+    if (d < 60) return Math.floor(d) + "s";
+    if (d < 3600) return Math.floor(d / 60) + "m";
+    if (d < 86400) return Math.floor(d / 3600) + "h";
+    return Math.floor(d / 86400) + "d";
   }
   function hhmmss(ts) {
     if (!ts) return "?";
@@ -182,7 +182,7 @@
           i > 0 ? h("span", { className: "mc-sep" }, "\u203a") : null,
           it.onClick
             ? h("button", { className: "mc-crumb lvl" + Math.min(i, 3), onClick: it.onClick }, it.label)
-            : h("span", { className: "mc-crumb cur lvl" + Math.min(i, 3) }, it.label));
+            : h("span", { className: "mc-crumb cur lvl" + Math.min(i, 3), "aria-current": "page" }, it.label));
       }));
   }
   function Seg(options, value, onChange) {

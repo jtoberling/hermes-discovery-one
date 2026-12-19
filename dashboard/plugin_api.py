@@ -11,6 +11,7 @@ Design rules baked in from the hermes-activity.sh audit:
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import re
@@ -18,12 +19,12 @@ import sqlite3
 import time
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, WebSocket, WebSocketDisconnect
 
 router = APIRouter()
 
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
-VERSION = "0.12.1"
+VERSION = "0.13.0"
 
 
 def _hermes_home() -> Path:
@@ -672,3 +673,42 @@ async def messages(sid: str,
                     "unless the engine populated token_count"},
         "counters": {"shown": len(msgs), "meta_hidden": meta_hidden},
     }
+
+
+@router.websocket("/events")
+async def events(ws: WebSocket):
+    """Accelerator door for the statusbar chip: pushes {"open": N} every 30 s.
+
+    Read-only and same-origin like every other route here; the chip keeps its
+    5-minute polling as the floor, so an unavailable socket changes nothing."""
+    await ws.accept()
+    try:
+        while True:
+            total = 0
+            for _n, d, _x in _profile_dirs():
+                db = d / "state.db"
+                if not db.is_file():
+                    continue
+                con = None
+                try:
+                    con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+                    con.execute("PRAGMA busy_timeout = 3000")
+                    r = con.execute(
+                        "SELECT COUNT(*) FROM sessions WHERE ended_at IS NULL"
+                        " AND COALESCE(archived,0)=0 AND COALESCE(hidden,0)=0"
+                    ).fetchone()
+                    total += r[0] if r else 0
+                except sqlite3.Error:
+                    pass
+                finally:
+                    if con is not None:
+                        con.close()
+            await ws.send_json({"open": total})
+            await asyncio.sleep(30)
+    except WebSocketDisconnect:
+        pass
+    except Exception:
+        try:
+            await ws.close()
+        except Exception:
+            pass
