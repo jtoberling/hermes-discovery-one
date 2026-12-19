@@ -1,5 +1,5 @@
 /**
- * hermes-discovery-one — Desktop Plugin SDK (v0.11.2, self-contained port, base-path aware)
+ * hermes-discovery-one — Desktop Plugin SDK (v0.12.0, self-contained port, base-path aware)
  *
  * A MissionControl UI (korábbi dashboard/dist/index.js, 924 sor) változatlan
  *测试telenül fut tovább: az IIFE helyett ESM module, a SDK-hozzáférés
@@ -29,29 +29,24 @@ function d1TimeAgo(ts) {
   return Math.floor(s / 86400) + 'd'
 }
 
-// The webapp SPA keeps its grant in sessionStorage (key prefix
-// 'hermes.webapp.session.v1:', value = bearer token); bare same-origin
-// fetch gets 401 on /api/plugins/* without it. Scan for any such key
-// (basePath varies), attach it as Authorization.
-function d1SessionToken() {
-  try {
-    const prefix = 'hermes.webapp.session.v1:'
-    for (let i = 0; i < sessionStorage.length; i++) {
-      const k = sessionStorage.key(i)
-      if (k && k.indexOf(prefix) === 0) {
-        const v = sessionStorage.getItem(k)
-        if (v) return v
-      }
-    }
-  } catch (e) {}
-  return ''
+// Authenticated data door: the SDK context handed to register() exposes
+// ctx.rest - a profile-aware, namespace-scoped JSON client for this plugin's
+// own backend (/api/plugins/hermes-discovery-one). Auth is handled by the
+// host (session-token header / gated cookie); the plugin never touches
+// browser storage or builds Authorization headers itself.
+var D1REST = null
+
+function d1RelPath(url) {
+  var p = String(url || '')
+  if (typeof BASE !== 'undefined' && BASE && p.indexOf(BASE) === 0) return p.slice(BASE.length) || '/'
+  var pre = '/api/plugins/hermes-discovery-one'
+  if (p.indexOf(pre) === 0) return p.slice(pre.length) || '/'
+  return p
 }
 
 async function d1FetchJSON(url) {
-  const headers = {}
-  const tok = d1SessionToken()
-  if (tok) headers['Authorization'] = '***' + tok
-  const res = await fetch(url, { credentials: 'same-origin', headers })
+  if (D1REST) return D1REST(d1RelPath(url))
+  var res = await fetch(url, { credentials: 'same-origin' })
   if (!res.ok) throw new Error('HTTP ' + res.status + ' ' + url)
   return res.json()
 }
@@ -1026,7 +1021,7 @@ function StatusChip() {
     style: { color: 'var(--ui-text-secondary)' },
     title: 'Discovery One — MissionControl',
     onClick: () => host.navigate('/discovery-one'),
-    children: open == null ? '◉ D1 …' : ('◉ D1 ' + (open > 0 ? open + ' nyitott' : 'nyugodta'))
+    children: open == null ? '◉ D1 …' : ('◉ D1 ' + (open > 0 ? open + ' open' : 'quiet'))
   })
 }
 
@@ -1036,6 +1031,7 @@ export default {
   description:
     'Fleet observability mission control: fleet/profile/session/timeline/metrics views, spark ranges, density controls. Read-only.',
   register(ctx) {
+    D1REST = (ctx && typeof ctx.rest === 'function') ? ctx.rest.bind(ctx) : null
     ctx.registerMany([
       {
         id: 'page',
